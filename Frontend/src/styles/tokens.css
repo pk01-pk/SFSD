@@ -1,0 +1,69 @@
+/* ═══════════════════════════════════════════
+   SFSD DESIGN TOKENS
+   Each role gets its own accent that cascades
+   through every themed surface automatically
+═══════════════════════════════════════════ */
+
+/* Base (role-agnostic) */
+:root {
+  --font-ui:   'DM Sans', system-ui, sans-serif;
+  --font-mono: 'DM Mono', 'Fira Code', monospace;
+
+  /* Surfaces */
+  --bg:        #0d1117;
+  --surface:   #161b22;
+  --surface-2: #21262d;
+  --surface-3: #2d333b;
+  --border:    #30363d;
+  --border-subtle: #21262d;
+
+  /* Text */
+  --text:       #e6edf3;
+  --text-muted: #8b949e;
+  --text-faint: #484f58;
+
+  /* Status (shared) */
+  --success: #3fb950;
+  --danger:  #f85149;
+  --warning: #d29922;
+  --info:    #58a6ff;
+
+  /* Layout */
+  --sidebar-w: 256px;
+  --topbar-h:  60px;
+  --radius-sm: 6px;
+  --radius:    10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+
+  /* Default accent (overridden per-role below) */
+  --accent:       #6366f1;
+  --accent-dim:   rgba(99, 102, 241, 0.12);
+  --accent-border:rgba(99, 102, 241, 0.30);
+  --role-label:   'Admin';
+  --role-gradient: linear-gradient(135deg, #1a1f35 0%, #161b22 100%);
+}
+
+/* ── ADMIN: Indigo ─────────────────────────── */
+[data-role="admin"] {
+  --accent:        #6366f1;
+  --accent-dim:    rgba(99, 102, 241, 0.10);
+  --accent-border: rgba(99, 102, 241, 0.28);
+  --role-gradient: linear-gradient(160deg, #1a1b35 0%, #161b22 55%);
+}
+
+/* ── STUDENT: Amber ────────────────────────── */
+[data-role="student"] {
+  --accent:        #f59e0b;
+  --accent-dim:    rgba(245, 158, 11, 0.10);
+  --accent-border: rgba(245, 158, 11, 0.28);
+  --role-gradient: linear-gradient(160deg, #1f1a0d 0%, #161b22 55%);
+}
+
+/* ── DONOR: Emerald ────────────────────────── */
+[data-role="donor"] {
+  --accent:        #10b981;
+  --accent-dim:    rgba(16, 185, 129, 0.10);
+  --accent-border: rgba(16, 185, 129, 0.28);
+  --role-gradient: linear-gradient(160deg, #0d1f1a 0%, #161b22 55%);
+}
