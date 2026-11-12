@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Plus, Download } from 'lucide-react';
 import { PageHeader, Badge, SlidePanel, DetailRow, Button, STATUS_VARIANT } from '../../components/shared';
 import { DONORS, fmtKES } from '../../data/mockData';
+import { api } from '../../services/api';
 
 const TYPE_COLORS = { Corporate: '#6366f1', Individual: '#f59e0b', 'Alumni Group': '#58a6ff', NGO: '#10b981' };
 
@@ -30,12 +31,118 @@ function exportCSV(filename, columns, data) {
   URL.revokeObjectURL(url);
 }
 
+// ── Add Donor modal ──────────────────────────────────────────────────────────
+function AddDonorModal({ onClose, onCreated }) {
+  const [form, setForm] = useState({
+    name: '', type: 'Corporate', contact: '', email: '', focus: '',
+  });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  function update(field, value) {
+    setForm(prev => ({ ...prev, [field]: value }));
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setSaving(true);
+    setError('');
+    try {
+      // NOTE: adjust endpoint to match your backend route, e.g. '/admin/donors'
+      const res = await api.post('/donors', form);
+      onCreated(res.data);
+      onClose();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div style={{
+      position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
+      display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
+    }}>
+      <form onSubmit={handleSubmit} style={{
+        background: 'var(--surface)', border: '1px solid var(--border)',
+        borderRadius: 'var(--radius-sm)', padding: 24, width: 420,
+        display: 'flex', flexDirection: 'column', gap: 12,
+      }}>
+        <h3 style={{ margin: 0 }}>Add Donor</h3>
+
+        {error && <div style={{ color: '#f85149', fontSize: 13 }}>{error}</div>}
+
+        <div>
+          <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>Name</label>
+          <input
+            required
+            value={form.name}
+            onChange={e => update('name', e.target.value)}
+            style={{
+              width: '100%', background: 'var(--bg)', border: '1px solid var(--border)',
+              borderRadius: 6, padding: '7px 10px', color: 'var(--text)', fontSize: 13,
+              marginTop: 4,
+            }}
+          />
+        </div>
+
+        <div>
+          <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>Type</label>
+          <select
+            value={form.type}
+            onChange={e => update('type', e.target.value)}
+            style={{
+              width: '100%', background: 'var(--bg)', border: '1px solid var(--border)',
+              borderRadius: 6, padding: '7px 10px', color: 'var(--text)', fontSize: 13,
+              marginTop: 4,
+            }}
+          >
+            {Object.keys(TYPE_COLORS).map(t => (
+              <option key={t} value={t}>{t}</option>
+            ))}
+          </select>
+        </div>
+
+        {[
+          ['contact', 'Contact Person'], ['email', 'Email'], ['focus', 'Focus Area'],
+        ].map(([key, label]) => (
+          <div key={key}>
+            <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>{label}</label>
+            <input
+              required={key !== 'focus'}
+              value={form[key]}
+              onChange={e => update(key, e.target.value)}
+              style={{
+                width: '100%', background: 'var(--bg)', border: '1px solid var(--border)',
+                borderRadius: 6, padding: '7px 10px', color: 'var(--text)', fontSize: 13,
+                marginTop: 4,
+              }}
+            />
+          </div>
+        ))}
+
+        <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+          <Button type="submit" variant="primary" size="sm" disabled={saving}>
+            {saving ? 'Saving...' : 'Save Donor'}
+          </Button>
+          <Button type="button" variant="secondary" size="sm" onClick={onClose}>
+            Cancel
+          </Button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 export default function DonorsPage() {
+  const [donors, setDonors] = useState(DONORS);
   const [panel, setPanel] = useState(null);
   const [filter, setFilter] = useState('all');
+  const [showAdd, setShowAdd] = useState(false);
 
   const types = ['all', 'Corporate', 'Individual', 'Alumni Group', 'NGO'];
-  const rows  = filter === 'all' ? DONORS : DONORS.filter(d => d.type === filter);
+  const rows  = filter === 'all' ? donors : donors.filter(d => d.type === filter);
 
   function handleExport() {
     exportCSV('donors-export.csv', [
@@ -56,11 +163,11 @@ export default function DonorsPage() {
     <div>
       <PageHeader
         title="Donors"
-        subtitle={`${DONORS.length} registered · ${DONORS.filter(d => d.status === 'active').length} active`}
+        subtitle={`${donors.length} registered · ${donors.filter(d => d.status === 'active').length} active`}
         actions={
           <>
             <Button variant="secondary" size="sm" onClick={handleExport}><Download size={13} />Export</Button>
-            <Button variant="primary" size="sm"><Plus size={13} />Add Donor</Button>
+            <Button variant="primary" size="sm" onClick={() => setShowAdd(true)}><Plus size={13} />Add Donor</Button>
           </>
         }
       />
@@ -68,7 +175,7 @@ export default function DonorsPage() {
       <div className="filter-pills">
         {types.map(t => (
           <button key={t} className={`pill${filter === t ? ' active' : ''}`} onClick={() => setFilter(t)}>
-            {t === 'all' ? `All (${DONORS.length})` : t}
+            {t === 'all' ? `All (${donors.length})` : t}
           </button>
         ))}
       </div>
@@ -159,6 +266,13 @@ export default function DonorsPage() {
             {panel.status === 'active' && <Button variant="danger" size="sm">Deactivate</Button>}
           </div>
         </SlidePanel>
+      )}
+
+      {showAdd && (
+        <AddDonorModal
+          onClose={() => setShowAdd(false)}
+          onCreated={(newDonor) => setDonors(prev => [...prev, newDonor])}
+        />
       )}
     </div>
   );

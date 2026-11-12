@@ -3,7 +3,7 @@ import { Heart, Users, TrendingUp, ArrowRight } from 'lucide-react';
 import { PageHeader, Section, StatCard, Badge, Avatar, Button, STATUS_VARIANT } from '../../components/shared';
 import { useApp } from '../../context/AppContext';
 import { fmtKES } from '../../data/mockData';
-
+import { getFirstName } from "../../utils/getFirstName";
 const HISTORY = [
   { date: 'Jun 2026', student: 'Amara Kamau',  amount: 45000, status: 'active' },
   { date: 'Jan 2026', student: 'Brian Mwangi', amount: 30000, status: 'completed' },
@@ -22,7 +22,7 @@ export default function DonorDashboard() {
   return (
     <div>
       <PageHeader
-        title={`Welcome back, ${currentUser?.name?.split(' ')[0]}`}
+      title={`Welcome back, ${getFirstName(currentUser)}`}
         subtitle="Your giving is changing lives — here's your impact so far"
       />
 

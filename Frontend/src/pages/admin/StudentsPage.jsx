@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Search, Plus, Download } from 'lucide-react';
 import { PageHeader, Section, Badge, Avatar, SlidePanel, DetailRow, Button, SortTh, STATUS_VARIANT } from '../../components/shared';
 import { STUDENTS, fmtKES, fmtDate } from '../../data/mockData';
+import { api } from '../../services/api';
 
 const COLS = [
   { key: 'name',    label: 'Student'  },
@@ -37,12 +38,88 @@ function exportCSV(filename, columns, data) {
   URL.revokeObjectURL(url);
 }
 
+// ── Add Student modal ────────────────────────────────────────────────────────
+function AddStudentModal({ onClose, onCreated }) {
+  const [form, setForm] = useState({
+    name: '', email: '', phone: '', program: '', year: '', gpa: '',
+  });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  function update(field, value) {
+    setForm(prev => ({ ...prev, [field]: value }));
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setSaving(true);
+    setError('');
+    try {
+      // NOTE: adjust endpoint to match your backend route, e.g. '/admin/students'
+      const res = await api.post('/students', form);
+      onCreated(res.data);
+      onClose();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div style={{
+      position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
+      display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
+    }}>
+      <form onSubmit={handleSubmit} style={{
+        background: 'var(--surface)', border: '1px solid var(--border)',
+        borderRadius: 'var(--radius-sm)', padding: 24, width: 420,
+        display: 'flex', flexDirection: 'column', gap: 12,
+      }}>
+        <h3 style={{ margin: 0 }}>Add Student</h3>
+
+        {error && <div style={{ color: '#f85149', fontSize: 13 }}>{error}</div>}
+
+        {[
+          ['name', 'Full Name'], ['email', 'Email'], ['phone', 'Phone'],
+          ['program', 'Program'], ['year', 'Year'], ['gpa', 'GPA'],
+        ].map(([key, label]) => (
+          <div key={key}>
+            <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>{label}</label>
+            <input
+              required={key !== 'phone'}
+              value={form[key]}
+              onChange={e => update(key, e.target.value)}
+              style={{
+                width: '100%', background: 'var(--bg)', border: '1px solid var(--border)',
+                borderRadius: 6, padding: '7px 10px', color: 'var(--text)', fontSize: 13,
+                marginTop: 4,
+              }}
+            />
+          </div>
+        ))}
+
+        <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+          <Button type="submit" variant="primary" size="sm" disabled={saving}>
+            {saving ? 'Saving...' : 'Save Student'}
+          </Button>
+          <Button type="button" variant="secondary" size="sm" onClick={onClose}>
+            Cancel
+          </Button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 export default function StudentsPage() {
+  const [students, setStudents] = useState(STUDENTS);
   const [q,       setQ]       = useState('');
   const [filter,  setFilter]  = useState('all');
   const [sortKey, setSortKey] = useState('name');
   const [sortDir, setSortDir] = useState('asc');
   const [panel,   setPanel]   = useState(null);
+  const [showAdd, setShowAdd] = useState(false);
 
   function onSort(key) {
     if (sortKey === key) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
@@ -50,7 +127,7 @@ export default function StudentsPage() {
   }
 
   const rows = useMemo(() => {
-    return STUDENTS
+    return students
       .filter(s => filter === 'all' || s.status === filter)
       .filter(s => {
         const term = q.toLowerCase();
@@ -61,7 +138,7 @@ export default function StudentsPage() {
         const cmp = av < bv ? -1 : av > bv ? 1 : 0;
         return sortDir === 'asc' ? cmp : -cmp;
       });
-  }, [q, filter, sortKey, sortDir]);
+  }, [students, q, filter, sortKey, sortDir]);
 
   const statuses = ['all', 'active', 'pending', 'suspended'];
 
@@ -84,11 +161,11 @@ export default function StudentsPage() {
     <div>
       <PageHeader
         title="Students"
-        subtitle={`${STUDENTS.length} registered · ${STUDENTS.filter(s => s.status === 'active').length} active`}
+        subtitle={`${students.length} registered · ${students.filter(s => s.status === 'active').length} active`}
         actions={
           <>
             <Button variant="secondary" size="sm" onClick={handleExport}><Download size={13} />Export</Button>
-            <Button variant="primary"   size="sm"><Plus size={13} />Add Student</Button>
+            <Button variant="primary"   size="sm" onClick={() => setShowAdd(true)}><Plus size={13} />Add Student</Button>
           </>
         }
       />
@@ -97,7 +174,7 @@ export default function StudentsPage() {
       <div className="filter-pills">
         {statuses.map(f => (
           <button key={f} className={`pill${filter === f ? ' active' : ''}`} onClick={() => setFilter(f)}>
-            {f === 'all' ? `All (${STUDENTS.length})` : `${f.charAt(0).toUpperCase() + f.slice(1)} (${STUDENTS.filter(s => s.status === f).length})`}
+            {f === 'all' ? `All (${students.length})` : `${f.charAt(0).toUpperCase() + f.slice(1)} (${students.filter(s => s.status === f).length})`}
           </button>
         ))}
       </div>
@@ -172,6 +249,13 @@ export default function StudentsPage() {
             <Button variant="danger"    size="sm">Suspend</Button>
           </div>
         </SlidePanel>
+      )}
+
+      {showAdd && (
+        <AddStudentModal
+          onClose={() => setShowAdd(false)}
+          onCreated={(newStudent) => setStudents(prev => [...prev, newStudent])}
+        />
       )}
     </div>
   );

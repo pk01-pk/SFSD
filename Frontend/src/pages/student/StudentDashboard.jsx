@@ -3,6 +3,7 @@ import { CheckCircle, Clock, ArrowRight, GraduationCap } from 'lucide-react';
 import { PageHeader, Section, Badge, Button, STATUS_VARIANT, Progress } from '../../components/shared';
 import { useApp } from '../../context/AppContext';
 import { fmtKES } from '../../data/mockData';
+import { getFirstName } from "../../utils/getFirstName";
 
 const MY_APPS = [
   { id: 'APP-201', term: 'Semester 1 2026', amount: 45000, status: 'approved',  matched: 'TechFund Kenya' },
@@ -24,8 +25,12 @@ export default function StudentDashboard() {
   return (
     <div>
       <PageHeader
-        title={`Welcome, ${currentUser?.name?.split(' ')[0]}`}
-        subtitle={`${currentUser?.program} · Year ${currentUser?.year} · GPA ${currentUser?.gpa}`}
+      title={`Welcome, ${getFirstName(currentUser)}`}
+      subtitle={[
+  currentUser?.profile?.course,
+  currentUser?.profile?.year_of_study ? `Year ${currentUser.profile.year_of_study}` : null,
+  currentUser?.profile?.gpa ? `GPA ${currentUser.profile.gpa}` : null,
+].filter(Boolean).join(' · ')}
       />
 
       {/* Funding banner — amber identity */}
@@ -99,12 +104,12 @@ export default function StudentDashboard() {
         </Section>
       </div>
 
-      <Section title="Academic Snapshot">
+            <Section title="Academic Snapshot">
         <div className="grid-3">
           {[
-            { label: 'Program',   value: currentUser?.program, icon: GraduationCap },
-            { label: 'GPA',       value: currentUser?.gpa },
-            { label: 'Year',      value: `Year ${currentUser?.year}` },
+            { label: 'Program', value: currentUser?.profile?.course || '—' },
+            { label: 'GPA',     value: currentUser?.profile?.gpa || '—' },
+            { label: 'Year',    value: currentUser?.profile?.year_of_study ? `Year ${currentUser.profile.year_of_study}` : '—' },
           ].map(({ label, value }) => (
             <div key={label} style={{ background: 'var(--surface-2)', borderRadius: 'var(--radius-sm)', padding: '14px 16px' }}>
               <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>{label}</div>
