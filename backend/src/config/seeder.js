@@ -1,6 +1,10 @@
 const bcrypt = require('bcryptjs');
 const { get, run, all } = require('./database');
 
+const ADMIN_PW   = process.env.SEED_ADMIN_PASSWORD   || 'Admin@1234';
+const STUDENT_PW = process.env.SEED_STUDENT_PASSWORD || 'Student@123';
+const DONOR_PW   = process.env.SEED_DONOR_PASSWORD   || 'Donor@123';
+
 async function seedDatabase() {
   const existing = await get('SELECT COUNT(*) AS count FROM users');
   if (existing && existing.count > 0) {
@@ -12,18 +16,17 @@ async function seedDatabase() {
   const hash = (pw) => bcrypt.hash(pw, 12);
 
   await run('INSERT INTO users (email, password, role) VALUES (?, ?, ?)',
-    ['admin@sfsd.co.ke', await hash('Admin@1234'), 'admin']);
+    ['admin@sfsd.co.ke', await hash(ADMIN_PW), 'admin']);
   await run('INSERT INTO users (email, password, role) VALUES (?, ?, ?)',
-    ['student1@sfsd.co.ke', await hash('Student@123'), 'student']);
+    ['student1@sfsd.co.ke', await hash(STUDENT_PW), 'student']);
   await run('INSERT INTO users (email, password, role) VALUES (?, ?, ?)',
-    ['student2@sfsd.co.ke', await hash('Student@123'), 'student']);
+    ['student2@sfsd.co.ke', await hash(STUDENT_PW), 'student']);
   await run('INSERT INTO users (email, password, role) VALUES (?, ?, ?)',
-    ['student3@sfsd.co.ke', await hash('Student@123'), 'student']);
+    ['student3@sfsd.co.ke', await hash(STUDENT_PW), 'student']);
   await run('INSERT INTO users (email, password, role) VALUES (?, ?, ?)',
-    ['donor1@sfsd.co.ke', await hash('Donor@123'), 'donor']);
+    ['donor1@sfsd.co.ke', await hash(DONOR_PW), 'donor']);
   await run('INSERT INTO users (email, password, role) VALUES (?, ?, ?)',
-    ['donor2@sfsd.co.ke', await hash('Donor@123'), 'donor']);
-
+    ['donor2@sfsd.co.ke', await hash(DONOR_PW), 'donor']);
   const admin = await get("SELECT id FROM users WHERE email = 'admin@sfsd.co.ke'");
   const uS1   = await get("SELECT id FROM users WHERE email = 'student1@sfsd.co.ke'");
   const uS2   = await get("SELECT id FROM users WHERE email = 'student2@sfsd.co.ke'");
@@ -144,13 +147,8 @@ async function seedDatabase() {
     [uD1.id, 'Sponsorship Confirmed',
      'Your sponsorship of KES 85,000 for a Computer Science student has been confirmed.']);
 
-  console.log('[SEED] ✅ Database seeded successfully!');
-  console.log('  Admin:   admin@sfsd.co.ke    / Admin@1234');
-  console.log('  Student: student1@sfsd.co.ke / Student@123');
-  console.log('  Student: student2@sfsd.co.ke / Student@123');
-  console.log('  Student: student3@sfsd.co.ke / Student@123');
-  console.log('  Donor:   donor1@sfsd.co.ke   / Donor@123');
-  console.log('  Donor:   donor2@sfsd.co.ke   / Donor@123');
+    console.log('[SEED] ✅ Database seeded successfully!');
+  console.log('  Demo accounts: admin@sfsd.co.ke, student1-3@sfsd.co.ke, donor1-2@sfsd.co.ke');
 }
 
 module.exports = { seedDatabase };
