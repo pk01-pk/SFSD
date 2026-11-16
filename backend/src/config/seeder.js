@@ -14,6 +14,23 @@ async function seedDatabase() {
 
   console.log('[SEED] Seeding database with demo data...');
   const hash = (pw) => bcrypt.hash(pw, 12);
+    if (process.env.SEED_DEMO_DATA === 'false') {
+    await run('INSERT INTO users (email, password, role) VALUES (?, ?, ?)',
+      ['admin@sfsd.co.ke', await hash(ADMIN_PW), 'admin']);
+    const liveCategories = [
+      ['Tuition Fees',      'Main academic year tuition and registration fees'],
+      ['Accommodation',     'On-campus hostel and housing fees'],
+      ['Meals & Upkeep',    'Dining and daily living expenses'],
+      ['Books & Materials', 'Textbooks, stationery, and lab materials'],
+      ['Medical Cover',     'Student medical insurance and health fees'],
+      ['Technology',        'Laptop, software, and internet access support'],
+    ];
+    for (const [name, description] of liveCategories) {
+      await run('INSERT INTO fee_categories (name, description) VALUES (?, ?)', [name, description]);
+    }
+    console.log('[SEED] Live mode: admin account and fee categories only.');
+    return;
+  }
 
   await run('INSERT INTO users (email, password, role) VALUES (?, ?, ?)',
     ['admin@sfsd.co.ke', await hash(ADMIN_PW), 'admin']);
