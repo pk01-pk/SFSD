@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Search, Plus, Download } from 'lucide-react';
 import { PageHeader, Section, Badge, Avatar, SlidePanel, DetailRow, Button, SortTh, STATUS_VARIANT } from '../../components/shared';
-import { STUDENTS, fmtKES, fmtDate } from '../../data/mockData';
+import { fmtKES, fmtDate } from '../../data/mockData';
 import { api } from '../../services/api';
 
 const COLS = [
@@ -113,7 +113,7 @@ function AddStudentModal({ onClose, onCreated }) {
 }
 
 export default function StudentsPage() {
-  const [students, setStudents] = useState(STUDENTS);
+  const [students, setStudents] = useState([]);
   const [q,       setQ]       = useState('');
   const [filter,  setFilter]  = useState('all');
   const [sortKey, setSortKey] = useState('name');

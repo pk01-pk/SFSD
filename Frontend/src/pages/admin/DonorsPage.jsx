@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Plus, Download } from 'lucide-react';
 import { PageHeader, Badge, SlidePanel, DetailRow, Button, STATUS_VARIANT } from '../../components/shared';
-import { DONORS, fmtKES } from '../../data/mockData';
+import { fmtKES } from '../../data/mockData';
 import { api } from '../../services/api';
 
 const TYPE_COLORS = { Corporate: '#6366f1', Individual: '#f59e0b', 'Alumni Group': '#58a6ff', NGO: '#10b981' };
@@ -136,7 +136,7 @@ function AddDonorModal({ onClose, onCreated }) {
 }
 
 export default function DonorsPage() {
-  const [donors, setDonors] = useState(DONORS);
+  const [donors, setDonors] = useState([]);
   const [panel, setPanel] = useState(null);
   const [filter, setFilter] = useState('all');
   const [showAdd, setShowAdd] = useState(false);
