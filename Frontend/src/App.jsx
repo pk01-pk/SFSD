@@ -14,10 +14,10 @@ import StudentDashboard   from './pages/student/StudentDashboard.jsx';
 import ApplyPage          from './pages/student/ApplyPage.jsx';
 import MyApplicationsPage from './pages/student/MyApplicationsPage.jsx';
 import DonorDashboard    from './pages/donor/Donordashboard.jsx';
-import DonorMatchingPage from './pages/donor/DonorMatchingPage.jsx';
-import ImpactPage        from './pages/donor/ImpactPage.jsx';
+import DonorMatchingPage from './pages/donor/DonorMatchingpage.jsx';
+import ImpactPage        from './pages/donor/Impactpage.jsx';
 import PaymentsPage from './pages/shared/PaymentsPage.jsx';
-import ProfilePage  from './pages/shared/ProfilePage.jsx';
+import ProfilePage  from './pages/shared/Profilepage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
 
 const ROLE_PAGES = {
