@@ -26,6 +26,8 @@ const getDonations = async (req, res) => {
     }
     if (status) { where += ' AND don.payment_status = ?'; params.push(status); }
 
+    const safeLimit  = parseInt(limit) || 20;
+    const safeOffset = parseInt(offset) || 0;
     const countRow = await get(`SELECT COUNT(*) AS total FROM donations don ${where}`, params);
     const donations = await all(
       `SELECT don.*, CONCAT(d.first_name,' ',d.last_name) AS donor_name, d.is_anonymous,
@@ -33,8 +35,8 @@ const getDonations = async (req, res) => {
        FROM donations don
        JOIN donors d ON don.donor_id = d.id
        LEFT JOIN students s ON don.student_id = s.id
-       ${where} ORDER BY don.created_at DESC LIMIT ? OFFSET ?`,
-      [...params, parseInt(limit), offset]
+       ${where} ORDER BY don.created_at DESC LIMIT ${safeLimit} OFFSET ${safeOffset}`,
+      params
     );
 
     if (req.user.role !== 'admin') {

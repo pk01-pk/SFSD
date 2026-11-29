@@ -3,10 +3,11 @@ const { body } = require('express-validator');
 const validate = require('../middleware/validate');
 const { authenticate, authorize } = require('../middleware/auth');
 const { getApplications, getApplication, createApplication,
-        reviewApplication, deleteApplication } = require('../controllers/applicationController');
+        reviewApplication, deleteApplication, getFeeCategories } = require('../controllers/applicationController');
 
 router.use(authenticate);
 router.get('/',    getApplications);
+router.get('/fee-categories', getFeeCategories);
 router.get('/:id', getApplication);
 
 router.post('/', authorize('student'), [

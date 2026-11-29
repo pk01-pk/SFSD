@@ -164,4 +164,13 @@ const deleteApplication = async (req, res) => {
   }
 };
 
-module.exports = { getApplications, getApplication, createApplication, reviewApplication, deleteApplication };
+const getFeeCategories = async (req, res) => {
+  try {
+    const categories = await all('SELECT id, name, description FROM fee_categories ORDER BY name');
+    return success(res, { data: categories });
+  } catch (err) {
+    return error(res, err.message, 500);
+  }
+};
+
+module.exports = { getApplications, getApplication, createApplication, reviewApplication, deleteApplication, getFeeCategories };

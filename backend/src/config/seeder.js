@@ -14,7 +14,7 @@ async function seedDatabase() {
 
   console.log('[SEED] Seeding database with demo data...');
   const hash = (pw) => bcrypt.hash(pw, 12);
-    if (process.env.SEED_DEMO_DATA === 'false') {
+    if (process.env.SEED_DEMO_DATA !== 'true') {
     await run('INSERT INTO users (email, password, role) VALUES (?, ?, ?)',
       ['admin@sfsd.co.ke', await hash(ADMIN_PW), 'admin']);
     const liveCategories = [
