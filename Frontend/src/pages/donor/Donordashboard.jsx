@@ -44,9 +44,14 @@ export default function DonorDashboard() {
 
   return (
     <div>
-      <PageHeader
+       <PageHeader
         title={`Welcome back, ${getFirstName(currentUser)}`}
         subtitle="Your giving is changing lives — here's your impact so far"
+        actions={
+          <Button variant="primary" size="sm" onClick={() => navigate('payments')}>
+            <Heart size={13} /> Make a donation
+          </Button>
+        }
       />
 
       <div className="stat-grid">

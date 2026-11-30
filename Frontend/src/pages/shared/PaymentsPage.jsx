@@ -1,9 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { Download, ArrowUpRight, ArrowDownLeft } from 'lucide-react';
-import { PageHeader, Section, Badge, Button, STATUS_VARIANT } from '../../components/shared';
+import { Download, ArrowUpRight, ArrowDownLeft, Heart } from 'lucide-react';
+import { PageHeader, Section, Badge, Button, Field, Input, Select, Textarea, Checkbox, STATUS_VARIANT } from '../../components/shared';
 import { useApp } from '../../context/AppContext';
 import { fmtKES, fmtDate } from '../../utils/format';
 import { api } from '../../services/api';
+
+// If the database only accepts different values, change them here.
+const PAYMENT_METHODS = [
+  ['bank_transfer', 'Bank transfer'],
+  ['mpesa', 'M-Pesa'],
+  ['cash', 'Cash'],
+];
 
 function normalize(t) {
   const who = [t.donor_name, t.student_name].filter(Boolean).join(' → ');
@@ -36,6 +43,17 @@ function exportCSV(filename, rows) {
   URL.revokeObjectURL(url);
 }
 
+function freshForm() {
+  return {
+    student_id: '',
+    amount: '',
+    payment_method: 'bank_transfer',
+    transaction_reference: '',
+    notes: '',
+    is_anonymous: false,
+  };
+}
+
 export default function PaymentsPage() {
   const { currentUser } = useApp();
   const role = currentUser?.role;
@@ -44,7 +62,17 @@ export default function PaymentsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  useEffect(() => { load(); }, []);
+  const [showForm, setShowForm] = useState(false);
+  const [students, setStudents] = useState([]);
+  const [form, setForm] = useState(freshForm());
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [formOk, setFormOk] = useState('');
+
+  useEffect(() => {
+    load();
+    if (role === 'donor') loadStudents();
+  }, []);
 
   async function load() {
     setLoading(true);
@@ -64,6 +92,51 @@ export default function PaymentsPage() {
     }
   }
 
+  async function loadStudents() {
+    try {
+      const res = await api.get('/donors/me/students');
+      setStudents(Array.isArray(res.data) ? res.data : []);
+    } catch (err) {
+      setStudents([]);
+    }
+  }
+
+  function set(k) {
+    return e => setForm(f => ({ ...f, [k]: e.target.value }));
+  }
+
+  async function submitDonation() {
+    setFormError('');
+    setFormOk('');
+    if (!(Number(form.amount) >= 1)) {
+      setFormError('Please enter the amount you donated.');
+      return;
+    }
+    if (form.payment_method !== 'cash' && !form.transaction_reference.trim()) {
+      setFormError('Please enter the transaction reference (the bank or M-Pesa code) so the administrator can verify it.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await api.post('/donations', {
+        student_id: form.student_id ? Number(form.student_id) : null,
+        amount: Number(form.amount),
+        payment_method: form.payment_method,
+        transaction_reference: form.transaction_reference.trim() || null,
+        notes: form.notes.trim() || null,
+        is_anonymous: form.is_anonymous,
+      });
+      setForm(freshForm());
+      setShowForm(false);
+      setFormOk('Donation recorded. It shows as pending until an administrator confirms the payment.');
+      load();
+    } catch (err) {
+      setFormError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   const title = role === 'student' ? 'My Disbursements' : role === 'donor' ? 'Giving History' : 'Payments & Transactions';
   const totalLabel = role === 'student' ? 'Total Received' : role === 'donor' ? 'Total Given' : 'Total Processed';
   const total = txns.filter(t => t.status === 'completed').reduce((s, t) => s + t.amount, 0);
@@ -76,11 +149,78 @@ export default function PaymentsPage() {
         title={title}
         subtitle={loading ? 'Loading…' : `${txns.length} transaction${txns.length === 1 ? '' : 's'}`}
         actions={
-          <Button variant="secondary" size="sm" onClick={() => exportCSV('payments-export.csv', txns)} disabled={txns.length === 0}>
-            <Download size={13} />Export CSV
-          </Button>
+          <>
+            {role === 'donor' && (
+              <Button variant="primary" size="sm" onClick={() => { setShowForm(s => !s); setFormError(''); setFormOk(''); }}>
+                <Heart size={13} /> Make a donation
+              </Button>
+            )}
+            <Button variant="secondary" size="sm" onClick={() => exportCSV('payments-export.csv', txns)} disabled={txns.length === 0}>
+              <Download size={13} />Export CSV
+            </Button>
+          </>
         }
       />
+
+      {formOk && (
+        <div style={{ color: '#3fb950', fontSize: 13, marginBottom: 14 }}>{formOk}</div>
+      )}
+
+      {role === 'donor' && showForm && (
+        <Section title="Record a donation" style={{ maxWidth: 600, marginBottom: 20 }}>
+          <p style={{ fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.6, marginBottom: 16 }}>
+            Pay by bank transfer or M-Pesa first, then record the payment here with its reference code.
+            An administrator confirms it once the money has been received.
+          </p>
+
+          {formError && <div style={{ color: '#f85149', fontSize: 13, marginBottom: 14 }}>{formError}</div>}
+
+          <Field label="Which student is this for?">
+            <Select value={form.student_id} onChange={set('student_id')}>
+              <option value="">General donation (no specific student)</option>
+              {students.map(s => (
+                <option key={s.id} value={s.id}>{s.first_name} {s.last_name}</option>
+              ))}
+            </Select>
+          </Field>
+
+          <div className="field-2col">
+            <Field label="Amount (KES)">
+              <Input type="number" value={form.amount} onChange={set('amount')} placeholder="e.g. 10000" />
+            </Field>
+            <Field label="Payment method">
+              <Select value={form.payment_method} onChange={set('payment_method')}>
+                {PAYMENT_METHODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </Select>
+            </Field>
+          </div>
+
+          <Field label="Transaction reference" hint="The bank slip number or M-Pesa confirmation code">
+            <Input value={form.transaction_reference} onChange={set('transaction_reference')} placeholder="e.g. QKL3X9ABCD" />
+          </Field>
+
+          <Field label="Note (optional)">
+            <Textarea value={form.notes} onChange={set('notes')} rows={2} />
+          </Field>
+
+          <div style={{ marginBottom: 18 }}>
+            <Checkbox
+              label="Keep my name hidden from the student"
+              checked={form.is_anonymous}
+              onChange={e => setForm(f => ({ ...f, is_anonymous: e.target.checked }))}
+            />
+          </div>
+
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Button variant="primary" onClick={submitDonation} disabled={submitting}>
+              {submitting ? 'Recording…' : 'Record donation'}
+            </Button>
+            <Button variant="secondary" onClick={() => { setShowForm(false); setFormError(''); }} disabled={submitting}>
+              Cancel
+            </Button>
+          </div>
+        </Section>
+      )}
 
       <div className="stat-grid mb-6" style={{ gridTemplateColumns: 'repeat(2,1fr)' }}>
         <div className="stat-card">

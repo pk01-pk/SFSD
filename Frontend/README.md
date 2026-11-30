@@ -1,114 +1,98 @@
 # SFSD Portal — Student Fee Sponsorship & Donor Matching System
 
-A role-based React portal connecting students who need fee sponsorship with donors who fund them, managed by an admin team.
+A role-based web application that connects financially needy Kenyan university students with donors, managed by an administrator. All data is entered by real users. There is no sample or demo data.
 
-## Quick start
+## Roles
 
-```bash
-cd sfsd
-npm install
-npm start
-```
-Opens at **http://localhost:3000**
+| Role          | What they do                                                                                      |
+|---------------|---------------------------------------------------------------------------------------------------|
+| Administrator | Approves new accounts, reviews applications, approves student-donor matches, views payments and analytics |
+| Student       | Registers, completes a profile, applies for fee support, tracks applications and disbursements   |
+| Donor         | Registers, sees the students matched to them, views giving history and impact                    |
 
----
+New students and donors register themselves. Their account stays inactive until an administrator approves it.
 
-## Role-based design system
+## How it works
 
-The entire visual identity is driven by a single `data-role` attribute set on `<html>` at login. CSS custom properties cascade from there — **no component contains a role color hardcoded**, so adding a 4th role later only means adding a new token block in `tokens.css`.
+1. A student or donor registers and waits for approval.
+2. The administrator approves the account from the dashboard.
+3. The student completes their profile and submits an application.
+4. The administrator reviews and approves the application.
+5. The Matching Engine suggests a donor for each approved, unfunded application, and the administrator approves the match.
+6. Payments are recorded and shown in the Payments, Dashboard and Analytics pages.
 
-| Role        | Accent color      | Lands on            | Sidebar groups                          |
-|-------------|--------------------|-----------------------|------------------------------------------|
-| **Admin**   | Indigo `#6366f1`   | Admin Dashboard       | Overview · People · Operations · Finance |
-| **Student** | Amber `#f59e0b`    | Student Dashboard     | My Portal · Finance                      |
-| **Donor**   | Emerald `#10b981`  | Donor Dashboard       | Giving · History                         |
+## Technology
 
-### How role separation is enforced — not just styled
-
-This is the part that matters for "quality code that distinguishes roles clearly":
-
-1. **`ROLE_PAGES` registry in `App.jsx`** — a per-role object literal mapping page IDs to components. A student's `activePage` can *only* ever resolve to a component listed under `ROLE_PAGES.student`. There's no shared route table with conditional rendering inside each page; if a page isn't in a role's registry, it's structurally unreachable for that role, and falls back to that role's own dashboard.
-2. **`NAV_CONFIG` in `Sidebar.jsx`** — sidebar links are generated from the same kind of per-role config, so the nav a person sees is always in sync with what they're allowed to open.
-3. **Folder structure mirrors the access boundary**: `pages/admin/`, `pages/student/`, `pages/donor/` for role-exclusive screens, `pages/shared/` only for the few screens (Payments, Profile) that are intentionally available to everyone but render different content per role *internally* (e.g. `PaymentsPage` shows disbursements-received for students, pledges-given for donors, full ledger for admins).
-4. **`AppContext`** sets `data-role` on login and clears it on logout — the single mutation point for the entire theme.
-
----
+| Layer     | Technology                                              |
+|-----------|---------------------------------------------------------|
+| Frontend  | React, Vite, Recharts, lucide-react (hosted on Vercel)  |
+| Backend   | Node.js, Express, JWT authentication (hosted on Render) |
+| Database  | MySQL-compatible (TiDB Cloud)                           |
 
 ## Project structure
 
 ```
-sfsd/
-├── public/
-│   └── index.html                     ← Loads DM Sans / DM Mono
-└── src/
-    ├── index.js
-    ├── App.jsx                        ← ROLE_PAGES registry + shell
-    │
-    ├── styles/
-    │   ├── tokens.css                 ← Role-keyed CSS custom properties
-    │   └── global.css                 ← Layout, components, utilities
-    │
-    ├── context/
-    │   └── AppContext.jsx             ← login/logout, sets data-role, demo users
-    │
-    ├── data/
-    │   └── mockData.js                ← Shared mock dataset + formatters
-    │
-    ├── components/
-    │   ├── Sidebar.jsx                ← NAV_CONFIG per role
-    │   ├── Topbar.jsx
-    │   └── shared/
-    │       └── index.jsx              ← Button, Badge, Card, Section, StatCard,
-    │                                     Field/Input/Select/Textarea/Checkbox,
-    │                                     SlidePanel, DetailRow, Tabs, EmptyState,
-    │                                     Progress, SortTh, STATUS_VARIANT map
-    │
-    └── pages/
-        ├── LoginPage.jsx              ← Role-select + live-themed login form
-        │
-        ├── admin/
-        │   ├── AdminDashboard.jsx     ← KPIs, charts, recent apps, alerts
-        │   ├── StudentsPage.jsx       ← Sortable/searchable table + detail panel
-        │   ├── DonorsPage.jsx         ← Donor card grid + detail panel
-        │   ├── ApplicationsPage.jsx   ← Review queue, approve/flag/reject
-        │   ├── MatchingPage.jsx       ← Weighted matching engine + score rings
-        │   └── AnalyticsPage.jsx      ← Tabbed: overview/apps/donors/disbursements
-        │
-        ├── student/
-        │   ├── StudentDashboard.jsx   ← Funding banner, docs checklist
-        │   ├── ApplyPage.jsx          ← 4-step sponsorship application
-        │   └── MyApplicationsPage.jsx ← Application history + detail panel
-        │
-        ├── donor/
-        │   ├── DonorDashboard.jsx     ← Giving history, suggested matches
-        │   ├── DonorMatchingPage.jsx  ← Swipeable match cards, pledge/decline
-        │   └── ImpactPage.jsx         ← Giving trend chart, students helped
-        │
-        └── shared/
-            ├── PaymentsPage.jsx       ← Role-aware: ledger / disbursements / pledges
-            └── ProfilePage.jsx        ← Role-aware: tabs adapt fields per role
+SFSD/
+├── Frontend/
+│   └── src/
+│       ├── App.jsx                  Role-based page registry
+│       ├── context/AppContext.jsx   Login, logout, theme, navigation
+│       ├── services/api.js          All calls to the backend
+│       ├── utils/                   format.js, getFirstName.js
+│       ├── components/              Sidebar, Topbar, shared UI
+│       └── pages/
+│           ├── admin/               Dashboard, Students, Donors, Applications, Matching, Analytics
+│           ├── student/             Dashboard, Apply, My Applications
+│           ├── donor/               Dashboard, Student Matches, Impact
+│           └── shared/              Payments, Profile
+└── backend/
+    └── src/
+        ├── app.js                   Express app and routes
+        ├── config/                  Database connection and seeder
+        ├── controllers/             Business logic
+        ├── routes/                  API endpoints
+        └── middleware/              Authentication and validation
 ```
 
----
+## Running locally
 
-## Demo logins
+**Backend**
 
-Select a role on the login screen — any email/password works.
+```bash
+cd backend
+npm install
+npm start
+```
 
-| Role    | Demo user        |
-|---------|-------------------|
-| Admin   | Alex Odhiambo     |
-| Student | Amara Kamau       |
-| Donor   | Dana Donor        |
+Runs on http://localhost:5000. Create a `.env` file in `backend` with your database connection, `JWT_SECRET`, `JWT_EXPIRES_IN` and `FRONTEND_URL`.
 
----
+**Frontend**
 
-## Dependencies
+```bash
+cd Frontend
+npm install
+npm start
+```
 
-| Package         | Purpose                    |
-|-----------------|----------------------------|
-| react 18        | UI framework               |
-| recharts        | All charts and graphs      |
-| lucide-react    | Icon set                   |
+Runs on http://localhost:5173. Create a `.env` file in `Frontend` containing:
 
-Fonts (DM Sans / DM Mono) load from Google Fonts in `public/index.html`.
+```
+VITE_API_URL=http://localhost:5000/api
+```
+
+To use the live backend instead, set `VITE_API_URL` to the Render backend address followed by `/api`.
+
+## First run and the administrator account
+
+On the first start with an empty database, the backend creates:
+
+- One administrator account (`admin@sfsd.co.ke`). Its password comes from the `SEED_ADMIN_PASSWORD` environment variable. **Set this to a strong password before going live.**
+- The fee categories (tuition, accommodation, meals, books, medical, technology).
+
+It does not create any students, donors, applications or payments. Sample data is only created if `SEED_DEMO_DATA` is explicitly set to `true`, which should never be done on a live system.
+
+## Deployment
+
+- Push to the `main` branch on GitHub.
+- Render redeploys the backend and Vercel redeploys the frontend automatically.
+- The Render free plan sleeps when idle, so the first request after a pause can take up to a minute.
