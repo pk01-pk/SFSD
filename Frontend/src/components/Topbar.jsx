@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Search, Bell, ArrowLeft, LogOut } from 'lucide-react';
+import { Search, Bell, ArrowLeft, LogOut, Sun, Moon } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
 const PAGE_LABELS = {
@@ -17,13 +17,23 @@ const PAGE_LABELS = {
 };
 
 export default function Topbar() {
-  const { activePage, notifications, goBack, canGoBack, logout, setAuthView } = useApp();
+  const {
+    activePage,
+    notifications,
+    goBack,
+    canGoBack,
+    logout,
+    setAuthView,
+    theme,
+    toggleTheme,
+  } = useApp();
   const [q, setQ] = useState('');
 
   function handleLogout() {
     logout();
-    setAuthView('login'); tp
+    setAuthView('login');
   }
+
   return (
     <header className="topbar">
       {canGoBack && (
@@ -42,6 +52,14 @@ export default function Topbar() {
         />
       </div>
       <div className="topbar-right">
+        <button
+          className="icon-btn"
+          aria-label="Toggle theme"
+          onClick={toggleTheme}
+          title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+        >
+          {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+        </button>
         <button className="icon-btn notif-btn" aria-label="Notifications">
           <Bell size={17} />
           {notifications > 0 && <span className="notif-dot" />}
@@ -53,6 +71,3 @@ export default function Topbar() {
     </header>
   );
 }
-
-
-

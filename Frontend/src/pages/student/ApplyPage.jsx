@@ -1,23 +1,113 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Check } from 'lucide-react';
 import { PageHeader, Section, Field, Input, Select, Textarea, Button } from '../../components/shared';
 import { useApp } from '../../context/AppContext';
+import { fmtKES } from '../../utils/format';
+import { api } from '../../services/api';
 
-const STEPS = ['Personal Info', 'Academic Details', 'Financial Need', 'Review & Submit'];
+const STEPS = ['Funding Request', 'Statement of Need', 'Review & Submit'];
+const SEMESTERS = ['Semester 1', 'Semester 2', 'Semester 3', 'Full Year'];
+
+function currentAcademicYear() {
+  const now = new Date();
+  const y = now.getFullYear();
+  return now.getMonth() >= 7 ? `${y}/${y + 1}` : `${y - 1}/${y}`;
+}
+
+function freshForm() {
+  return {
+    fee_category_id: '',
+    title: '',
+    amount_requested: '',
+    academic_year: currentAcademicYear(),
+    semester: 'Semester 1',
+    reason: '',
+  };
+}
 
 export default function ApplyPage() {
   const { currentUser, navigate } = useApp();
-  const [step, setStep]           = useState(0);
-  const [submitted, setSubmitted] = useState(false);
-  const [form, setForm] = useState({
-    fullName: currentUser?.name || '',
-    idNumber: '', phone: '', email: currentUser?.email || '',
-    program: currentUser?.program || '', year: currentUser?.year || '', gpa: currentUser?.gpa || '',
-    institution: currentUser?.institution || '',
-    income: '', dependants: '', statement: '',
-  });
+  const profile = currentUser?.profile || {};
 
-  function set(k) { return e => setForm(f => ({ ...f, [k]: e.target.value })); }
+  const [step, setStep] = useState(0);
+  const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [categories, setCategories] = useState([]);
+  const [catLoading, setCatLoading] = useState(true);
+  const [form, setForm] = useState(freshForm());
+
+  useEffect(() => {
+    loadCategories();
+  }, []);
+
+  async function loadCategories() {
+    setCatLoading(true);
+    try {
+      const res = await api.get('/applications/fee-categories');
+      setCategories(Array.isArray(res.data) ? res.data : []);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setCatLoading(false);
+    }
+  }
+
+  function set(k) {
+    return e => setForm(f => ({ ...f, [k]: e.target.value }));
+  }
+
+  function validateStep(s) {
+    if (s === 0) {
+      if (!form.fee_category_id) return 'Please choose what you need funding for.';
+      if (!form.title.trim()) return 'Please give your request a short title.';
+      if (!(Number(form.amount_requested) >= 1)) return 'Please enter the amount you are requesting.';
+      if (!form.academic_year.trim()) return 'Please enter the academic year.';
+    }
+    if (s === 1) {
+      if (form.reason.trim().length < 20) return 'Your statement must be at least 20 characters. Please explain your situation.';
+    }
+    return '';
+  }
+
+  function next() {
+    const msg = validateStep(step);
+    if (msg) { setError(msg); return; }
+    setError('');
+    setStep(s => s + 1);
+  }
+
+  async function submit() {
+    const msg = validateStep(0) || validateStep(1);
+    if (msg) { setError(msg); return; }
+    setSubmitting(true);
+    setError('');
+    try {
+      await api.post('/applications', {
+        fee_category_id: Number(form.fee_category_id),
+        title: form.title.trim(),
+        amount_requested: Number(form.amount_requested),
+        academic_year: form.academic_year.trim(),
+        semester: form.semester,
+        reason: form.reason.trim(),
+      });
+      setSubmitted(true);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function startAnother() {
+    setForm(freshForm());
+    setStep(0);
+    setError('');
+    setSubmitted(false);
+  }
+
+  const categoryName = categories.find(c => String(c.id) === String(form.fee_category_id))?.name || '—';
+  const fullName = `${profile.first_name || ''} ${profile.last_name || ''}`.trim() || currentUser?.email || '—';
 
   if (submitted) {
     return (
@@ -31,11 +121,11 @@ export default function ApplyPage() {
         </div>
         <h2 style={{ fontSize: 21, fontWeight: 700 }}>Application submitted</h2>
         <p style={{ color: 'var(--text-muted)', fontSize: 14, textAlign: 'center', maxWidth: 380, lineHeight: 1.6 }}>
-          Your sponsorship application has been received. We'll notify you by email once it's been reviewed — typically within 3–5 business days.
+          Your application has been received. An administrator will review it, and you will get a notification when its status changes.
         </p>
         <div style={{ display: 'flex', gap: 10, marginTop: 6 }}>
           <Button variant="primary" onClick={() => navigate('myapps')}>View My Applications</Button>
-          <Button variant="secondary" onClick={() => { setSubmitted(false); setStep(0); }}>Start Another</Button>
+          <Button variant="secondary" onClick={startAnother}>Start Another</Button>
         </div>
       </div>
     );
@@ -43,9 +133,8 @@ export default function ApplyPage() {
 
   return (
     <div>
-      <PageHeader title="Apply for Fee Sponsorship" subtitle="Complete all 4 steps to submit your application" />
+      <PageHeader title="Apply for Fee Sponsorship" subtitle="Complete the 3 steps to submit your application" />
 
-      {/* Stepper */}
       <div style={{ display: 'flex', alignItems: 'center', marginBottom: 32, maxWidth: 680 }}>
         {STEPS.map((s, i) => (
           <React.Fragment key={s}>
@@ -71,81 +160,76 @@ export default function ApplyPage() {
       </div>
 
       <Section title={STEPS[step]} style={{ maxWidth: 600 }}>
+        {error && (
+          <div style={{ color: '#f85149', fontSize: 13, marginBottom: 14 }}>{error}</div>
+        )}
+
         {step === 0 && (
           <div>
+            <Field label="What do you need funding for?">
+              <Select value={form.fee_category_id} onChange={set('fee_category_id')}>
+                <option value="">{catLoading ? 'Loading…' : 'Select a category'}</option>
+                {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </Select>
+            </Field>
+            <Field label="Request title" hint="A short name, for example: Semester 1 tuition">
+              <Input value={form.title} onChange={set('title')} placeholder="e.g. Semester 1 tuition" />
+            </Field>
+            <Field label="Amount requested (KES)">
+              <Input type="number" value={form.amount_requested} onChange={set('amount_requested')} placeholder="e.g. 45000" />
+            </Field>
             <div className="field-2col">
-              <Field label="Full name"><Input value={form.fullName} onChange={set('fullName')} placeholder="Jane Doe" /></Field>
-              <Field label="National ID number"><Input value={form.idNumber} onChange={set('idNumber')} placeholder="12345678" /></Field>
-            </div>
-            <div className="field-2col">
-              <Field label="Phone number"><Input value={form.phone} onChange={set('phone')} placeholder="+254 7XX XXX XXX" /></Field>
-              <Field label="Email address"><Input type="email" value={form.email} onChange={set('email')} placeholder="you@email.com" /></Field>
+              <Field label="Academic year">
+                <Input value={form.academic_year} onChange={set('academic_year')} placeholder="2026/2027" />
+              </Field>
+              <Field label="Semester">
+                <Select value={form.semester} onChange={set('semester')}>
+                  {SEMESTERS.map(s => <option key={s} value={s}>{s}</option>)}
+                </Select>
+              </Field>
             </div>
           </div>
         )}
 
         {step === 1 && (
-          <div>
-            <Field label="Institution"><Input value={form.institution} onChange={set('institution')} placeholder="University of Nairobi" /></Field>
-            <div className="field-2col">
-              <Field label="Program of study"><Input value={form.program} onChange={set('program')} placeholder="Computer Science" /></Field>
-              <Field label="Year of study">
-                <Select value={form.year} onChange={set('year')}>
-                  <option value="">Select year</option>
-                  {[1,2,3,4,5,6].map(y => <option key={y} value={y}>Year {y}</option>)}
-                </Select>
-              </Field>
-            </div>
-            <Field label="Current GPA" hint="On a 4.0 scale"><Input value={form.gpa} onChange={set('gpa')} placeholder="3.5" /></Field>
-          </div>
+          <Field label="Statement of need" hint="Explain your circumstances and why you need sponsorship (at least 20 characters)">
+            <Textarea value={form.reason} onChange={set('reason')} rows={7} placeholder="Describe your financial situation…" />
+          </Field>
         )}
 
         {step === 2 && (
           <div>
-            <Field label="Annual household income (KES)">
-              <Select value={form.income} onChange={set('income')}>
-                <option value="">Select range</option>
-                <option>Below 100,000</option>
-                <option>100,000 – 300,000</option>
-                <option>300,000 – 500,000</option>
-                <option>Above 500,000</option>
-              </Select>
-            </Field>
-            <Field label="Number of dependants">
-              <Input type="number" value={form.dependants} onChange={set('dependants')} placeholder="e.g. 4" />
-            </Field>
-            <Field label="Statement of need" hint="Explain your circumstances and why you need sponsorship (min. 100 words)">
-              <Textarea value={form.statement} onChange={set('statement')} rows={6} placeholder="Describe your financial situation…" />
-            </Field>
-          </div>
-        )}
-
-        {step === 3 && (
-          <div>
             <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 18 }}>Review your details before submitting.</p>
             {[
-              ['Full name',         form.fullName || '—'],
-              ['ID number',         form.idNumber || '—'],
-              ['Email',             form.email || '—'],
-              ['Institution',       form.institution || '—'],
-              ['Program / Year',    `${form.program || '—'}, Year ${form.year || '—'}`],
-              ['GPA',               form.gpa || '—'],
-              ['Household income',  form.income || '—'],
-              ['Dependants',        form.dependants || '—'],
+              ['Applicant',         fullName],
+              ['Institution',       profile.institution || '—'],
+              ['Course',            profile.course || '—'],
+              ['Funding for',       categoryName],
+              ['Request title',     form.title || '—'],
+              ['Amount requested',  form.amount_requested ? fmtKES(form.amount_requested) : '—'],
+              ['Term',              `${form.academic_year} · ${form.semester}`],
+              ['Statement',         form.reason || '—'],
             ].map(([k, v]) => (
               <div key={k} style={{ display: 'flex', padding: '9px 0', borderBottom: '1px solid var(--border-subtle)', fontSize: 13 }}>
                 <span style={{ color: 'var(--text-muted)', width: 170, flexShrink: 0 }}>{k}</span>
                 <span style={{ fontWeight: 500 }}>{v}</span>
               </div>
             ))}
+            {!profile.course && (
+              <div style={{ marginTop: 14 }}>
+                <Button variant="ghost" size="sm" onClick={() => navigate('profile')}>
+                  Your course is missing. Update your profile first
+                </Button>
+              </div>
+            )}
           </div>
         )}
 
         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 26 }}>
-          <Button variant="secondary" onClick={() => setStep(s => Math.max(0, s - 1))} disabled={step === 0}>Back</Button>
+          <Button variant="secondary" onClick={() => { setError(''); setStep(s => Math.max(0, s - 1)); }} disabled={step === 0 || submitting}>Back</Button>
           {step < STEPS.length - 1
-            ? <Button variant="primary" onClick={() => setStep(s => s + 1)}>Next step</Button>
-            : <Button variant="primary" onClick={() => setSubmitted(true)}>Submit application</Button>}
+            ? <Button variant="primary" onClick={next}>Next step</Button>
+            : <Button variant="primary" onClick={submit} disabled={submitting}>{submitting ? 'Submitting…' : 'Submit application'}</Button>}
         </div>
       </Section>
     </div>

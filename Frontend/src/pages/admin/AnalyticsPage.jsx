@@ -1,12 +1,15 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
-  BarChart, Bar, LineChart, Line, PieChart, Pie, Cell,
+  BarChart, Bar, PieChart, Pie, Cell,
   XAxis, YAxis, Tooltip, Legend, ResponsiveContainer, CartesianGrid,
 } from 'recharts';
 import { PageHeader, Section, Tabs, StatCard } from '../../components/shared';
-import { CHART_MONTHLY, DONOR_TYPES } from '../../data/mockData';
+import { fmtKES } from '../../utils/format';
+import { api } from '../../services/api';
 
-const PIE_COLORS = ['#6366f1', '#f59e0b', '#10b981', '#58a6ff'];
+const PIE_COLORS = ['#6366f1', '#f59e0b', '#10b981', '#58a6ff', '#f85149', '#8b949e'];
+const TABS = ['Overview', 'Applications', 'Donors', 'Disbursements'];
+const APPROVED = ['approved', 'partially_approved'];
 
 const TT = ({ active, payload, label }) => {
   if (!active || !payload?.length) return null;
@@ -22,120 +25,214 @@ const TT = ({ active, payload, label }) => {
   );
 };
 
-const PROGRAMS = [
-  { prog: 'Computer Science', students: 32 },
-  { prog: 'Medicine',         students: 28 },
-  { prog: 'Engineering',      students: 24 },
-  { prog: 'Law',              students: 18 },
-  { prog: 'Business',         students: 14 },
-  { prog: 'Pharmacy',         students: 10 },
-];
+function pickList(r) {
+  if (r.status !== 'fulfilled') return [];
+  const d = r.value?.data;
+  if (Array.isArray(d)) return d;
+  if (d && typeof d === 'object') {
+    const arr = Object.values(d).find(Array.isArray);
+    if (arr) return arr;
+  }
+  return [];
+}
 
-const TABS = ['Overview', 'Applications', 'Donors', 'Disbursements'];
+function monthKey(d) {
+  const dt = new Date(d);
+  if (!d || isNaN(dt.getTime())) return null;
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function monthLabel(k) {
+  const [y, m] = k.split('-');
+  return new Date(Number(y), Number(m) - 1, 1).toLocaleDateString('en-GB', { month: 'short', year: '2-digit' });
+}
+
+function countBy(items, fn) {
+  const map = {};
+  items.forEach(i => { const k = fn(i); map[k] = (map[k] || 0) + 1; });
+  return Object.entries(map).map(([name, value]) => ({ name, value }));
+}
+
+function NoData({ text }) {
+  return (
+    <div style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)', fontSize: 13 }}>{text}</div>
+  );
+}
 
 export default function AnalyticsPage() {
   const [tab, setTab] = useState('Overview');
+  const [loading, setLoading] = useState(true);
+  const [students, setStudents] = useState([]);
+  const [donors, setDonors] = useState([]);
+  const [apps, setApps] = useState([]);
+  const [donations, setDonations] = useState([]);
+
+  useEffect(() => { load(); }, []);
+
+  async function load() {
+    setLoading(true);
+    const r = await Promise.allSettled([
+      api.get('/students?limit=100'),
+      api.get('/donors?limit=100'),
+      api.get('/applications?limit=100'),
+      api.get('/donations?limit=100'),
+    ]);
+    setStudents(pickList(r[0]));
+    setDonors(pickList(r[1]));
+    setApps(pickList(r[2]));
+    setDonations(pickList(r[3]));
+    setLoading(false);
+  }
+
+  const approvedCount = apps.filter(a => APPROVED.includes(String(a.status).toLowerCase())).length;
+  const approvalRate = apps.length ? `${Math.round((approvedCount / apps.length) * 100)}%` : '—';
+  const completedDonations = donations.filter(t => String(t.payment_status).toLowerCase() === 'completed');
+
+  const totalDisbursed = completedDonations.reduce((s, t) => s + Number(t.amount || 0), 0);
+  const byStatus = useMemo(
+    () => countBy(apps, a => String(a.status || 'pending').toLowerCase()),
+    [apps]
+  );
+
+  const byProgram = useMemo(
+    () => countBy(students, s => s.course || s.program || 'Not set').sort((a, b) => b.value - a.value).slice(0, 8),
+    [students]
+  );
+
+  const byDonorType = useMemo(
+    () => countBy(donors, d => d.organization_type || 'Not set'),
+    [donors]
+  );
+
+  const appsByMonth = useMemo(() => {
+    const map = {};
+    apps.forEach(a => {
+      const k = monthKey(a.created_at || a.submitted_at);
+      if (!k) return;
+      map[k] = map[k] || { applications: 0, approved: 0 };
+      map[k].applications += 1;
+      if (APPROVED.includes(String(a.status).toLowerCase())) map[k].approved += 1;
+    });
+    return Object.keys(map).sort().map(k => ({ month: monthLabel(k), ...map[k] }));
+  }, [apps]);
+
+  const disbByMonth = useMemo(() => {
+    const map = {};
+        completedDonations.forEach(t => {
+      const k = monthKey(t.payment_date || t.created_at);
+      if (!k) return;
+      map[k] = (map[k] || 0) + Number(t.amount || 0);
+    });
+    return Object.keys(map).sort().map(k => ({ month: monthLabel(k), amount: map[k] }));
+  }, [donations]);
+
+  const axis = { fill: '#8b949e', fontSize: 11 };
 
   return (
     <div>
-      <PageHeader title="Analytics" subtitle="Platform performance metrics · June 2026" />
+      <PageHeader title="Analytics" subtitle="Live platform metrics from real records" />
 
       <Tabs tabs={TABS} active={tab} onChange={setTab} />
 
-      {tab === 'Overview' && (
+      {loading && <NoData text="Loading analytics…" />}
+
+      {!loading && tab === 'Overview' && (
         <>
           <div className="stat-grid mb-6">
-            <StatCard label="Approval Rate"     value="78%"  delta={5.2}  deltaLabel="vs May" />
-            <StatCard label="Avg Processing"    value="3.2d" delta={-8.1} deltaLabel="vs May" />
-            <StatCard label="Donor Retention"   value="91%"  delta={1.4}  deltaLabel="vs May" />
-            <StatCard label="Disbursement Rate" value="94%"  delta={2.0}  deltaLabel="vs May" />
+            <StatCard label="Approval Rate"        value={approvalRate} />
+            <StatCard label="Total Applications"   value={String(apps.length)} />
+            <StatCard label="Registered Students"  value={String(students.length)} />
+            <StatCard label="Registered Donors"    value={String(donors.length)} />
           </div>
           <div className="grid-2 mb-6">
-            <Section title="Applications vs Approvals" subtitle="6 months">
-              <ResponsiveContainer width="100%" height={220}>
-                <BarChart data={CHART_MONTHLY} barGap={4} barSize={11}>
-                  <CartesianGrid stroke="#21262d" vertical={false} />
-                  <XAxis dataKey="month" tick={{ fill: '#8b949e', fontSize: 11 }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fill: '#8b949e', fontSize: 11 }} axisLine={false} tickLine={false} />
-                  <Tooltip content={<TT />} />
-                  <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <Bar dataKey="applications" name="Applications" fill="#6366f1" radius={[4,4,0,0]} />
-                  <Bar dataKey="approved"     name="Approved"     fill="#3fb950" radius={[4,4,0,0]} />
-                </BarChart>
-              </ResponsiveContainer>
+            <Section title="Applications by Status">
+              {byStatus.length === 0 ? <NoData text="No applications yet." /> : (
+                <ResponsiveContainer width="100%" height={220}>
+                  <BarChart data={byStatus} barSize={28}>
+                    <CartesianGrid stroke="#21262d" vertical={false} />
+                    <XAxis dataKey="name" tick={axis} axisLine={false} tickLine={false} />
+                    <YAxis allowDecimals={false} tick={axis} axisLine={false} tickLine={false} />
+                    <Tooltip content={<TT />} />
+                    <Bar dataKey="value" name="Applications" fill="#6366f1" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              )}
             </Section>
             <Section title="Students by Program">
-              <ResponsiveContainer width="100%" height={220}>
-                <BarChart data={PROGRAMS} layout="vertical" barSize={12}>
-                  <CartesianGrid stroke="#21262d" horizontal={false} />
-                  <XAxis type="number" tick={{ fill: '#8b949e', fontSize: 11 }} axisLine={false} tickLine={false} />
-                  <YAxis type="category" dataKey="prog" tick={{ fill: '#8b949e', fontSize: 11 }} axisLine={false} tickLine={false} width={110} />
-                  <Tooltip content={<TT />} />
-                  <Bar dataKey="students" name="Students" fill="#6366f1" radius={[0,4,4,0]} />
-                </BarChart>
-              </ResponsiveContainer>
+              {byProgram.length === 0 ? <NoData text="No students yet." /> : (
+                <ResponsiveContainer width="100%" height={220}>
+                  <BarChart data={byProgram} layout="vertical" barSize={12}>
+                    <CartesianGrid stroke="#21262d" horizontal={false} />
+                    <XAxis type="number" allowDecimals={false} tick={axis} axisLine={false} tickLine={false} />
+                    <YAxis type="category" dataKey="name" tick={axis} axisLine={false} tickLine={false} width={110} />
+                    <Tooltip content={<TT />} />
+                    <Bar dataKey="value" name="Students" fill="#6366f1" radius={[0, 4, 4, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              )}
             </Section>
           </div>
         </>
       )}
 
-      {tab === 'Applications' && (
-        <Section title="Application Volume Trend">
-          <ResponsiveContainer width="100%" height={320}>
-            <LineChart data={CHART_MONTHLY}>
-              <CartesianGrid stroke="#21262d" vertical={false} />
-              <XAxis dataKey="month" tick={{ fill: '#8b949e', fontSize: 11 }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fill: '#8b949e', fontSize: 11 }} axisLine={false} tickLine={false} />
-              <Tooltip content={<TT />} />
-              <Legend wrapperStyle={{ fontSize: 12 }} />
-              <Line type="monotone" dataKey="applications" name="Submitted" stroke="#6366f1" strokeWidth={2.5} dot={{ fill: '#6366f1', r: 4, strokeWidth: 0 }} />
-              <Line type="monotone" dataKey="approved"     name="Approved"  stroke="#3fb950" strokeWidth={2.5} dot={{ fill: '#3fb950', r: 4, strokeWidth: 0 }} />
-            </LineChart>
-          </ResponsiveContainer>
+      {!loading && tab === 'Applications' && (
+        <Section title="Applications per Month">
+          {appsByMonth.length === 0 ? <NoData text="No applications yet." /> : (
+            <ResponsiveContainer width="100%" height={320}>
+              <BarChart data={appsByMonth} barGap={4} barSize={14}>
+                <CartesianGrid stroke="#21262d" vertical={false} />
+                <XAxis dataKey="month" tick={axis} axisLine={false} tickLine={false} />
+                <YAxis allowDecimals={false} tick={axis} axisLine={false} tickLine={false} />
+                <Tooltip content={<TT />} />
+                <Legend wrapperStyle={{ fontSize: 12 }} />
+                <Bar dataKey="applications" name="Submitted" fill="#6366f1" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="approved" name="Approved" fill="#3fb950" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
         </Section>
       )}
 
-      {tab === 'Donors' && (
+      {!loading && tab === 'Donors' && (
         <div className="grid-2">
           <Section title="Donor Type Breakdown">
-            <ResponsiveContainer width="100%" height={300}>
-              <PieChart>
-                <Pie data={DONOR_TYPES} cx="50%" cy="50%" innerRadius={70} outerRadius={110} dataKey="value" paddingAngle={3}>
-                  {DONOR_TYPES.map((_, i) => <Cell key={i} fill={PIE_COLORS[i]} />)}
-                </Pie>
-                <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Tooltip content={<TT />} formatter={v => [`${v}%`]} />
-              </PieChart>
-            </ResponsiveContainer>
+            {byDonorType.length === 0 ? <NoData text="No donors yet." /> : (
+              <ResponsiveContainer width="100%" height={300}>
+                <PieChart>
+                  <Pie data={byDonorType} cx="50%" cy="50%" innerRadius={70} outerRadius={110} dataKey="value" nameKey="name" paddingAngle={3}>
+                    {byDonorType.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
+                  </Pie>
+                  <Legend wrapperStyle={{ fontSize: 12 }} />
+                  <Tooltip content={<TT />} />
+                </PieChart>
+              </ResponsiveContainer>
+            )}
           </Section>
           <Section title="Donor Type Details">
-            {DONOR_TYPES.map((d, i) => (
+            {byDonorType.length === 0 ? <NoData text="No donors yet." /> : byDonorType.map((d, i) => (
               <div key={d.name} style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
-                <div style={{ width: 10, height: 10, borderRadius: 2, background: PIE_COLORS[i], flexShrink: 0 }} />
+                <div style={{ width: 10, height: 10, borderRadius: 2, background: PIE_COLORS[i % PIE_COLORS.length], flexShrink: 0 }} />
                 <span style={{ fontSize: 13, flex: 1 }}>{d.name}</span>
-                <div style={{ flex: 2 }}>
-                  <div className="progress-bar">
-                    <div className="progress-fill" style={{ width: `${d.value}%`, background: PIE_COLORS[i] }} />
-                  </div>
-                </div>
-                <span style={{ fontSize: 13, fontWeight: 700, fontFamily: 'var(--font-mono)', width: 36, textAlign: 'right' }}>{d.value}%</span>
+                <span style={{ fontSize: 13, fontWeight: 700, fontFamily: 'var(--font-mono)' }}>{d.value}</span>
               </div>
             ))}
           </Section>
         </div>
       )}
 
-      {tab === 'Disbursements' && (
-        <Section title="Monthly Disbursements" subtitle="KES '000">
-          <ResponsiveContainer width="100%" height={320}>
-            <LineChart data={CHART_MONTHLY}>
-              <CartesianGrid stroke="#21262d" vertical={false} />
-              <XAxis dataKey="month" tick={{ fill: '#8b949e', fontSize: 11 }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fill: '#8b949e', fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={v => `${v}K`} />
-              <Tooltip content={<TT />} formatter={v => [`KES ${v}K`, 'Disbursed']} />
-              <Line type="monotone" dataKey="disbursed" name="Disbursed" stroke="#6366f1" strokeWidth={3} dot={{ fill: '#6366f1', r: 5, strokeWidth: 0 }} activeDot={{ r: 7 }} />
-            </LineChart>
-          </ResponsiveContainer>
+      {!loading && tab === 'Disbursements' && (
+        <Section title="Monthly Donations" subtitle={`Total: ${fmtKES(totalDisbursed)}`}>
+          {disbByMonth.length === 0 ? <NoData text="No payments recorded yet." /> : (
+            <ResponsiveContainer width="100%" height={320}>
+              <BarChart data={disbByMonth} barSize={24}>
+                <CartesianGrid stroke="#21262d" vertical={false} />
+                <XAxis dataKey="month" tick={axis} axisLine={false} tickLine={false} />
+                <YAxis tick={axis} axisLine={false} tickLine={false} />
+                <Tooltip content={<TT />} />
+                <Bar dataKey="amount" name="KES" fill="#6366f1" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
         </Section>
       )}
     </div>

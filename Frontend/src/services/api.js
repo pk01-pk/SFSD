@@ -16,7 +16,10 @@ async function request(endpoint, options = {}) {
   const data = await res.json();
 
   if (!res.ok) {
-    throw new Error(data.message || 'Request failed');
+    const detail = Array.isArray(data.errors) && data.errors.length
+      ? data.errors.map(e => e.message).join('. ')
+      : '';
+    throw new Error(detail || data.message || 'Request failed');
   }
 
   return data;

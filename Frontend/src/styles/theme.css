@@ -1,0 +1,79 @@
+/* ═══════════════════════════════════════════
+   LIGHT THEME
+   Overrides the dark tokens from tokens.css
+   when <html data-theme="light">
+═══════════════════════════════════════════ */
+
+root[data-theme="light"] {  /* Surfaces */
+  --bg:            #f6f8fa;
+  --surface:       #ffffff;
+  --surface-2:     #f0f2f5;
+  --surface-3:     #e4e8ee;
+  --border:        #d0d7de;
+  --border-subtle: #e6eaef;
+
+  /* Text */
+  --text:       #1f2328;
+  --text-muted: #59636e;
+  --text-faint: #8c959f;
+
+  /* Status */
+  --success: #1a7f37;
+  --danger:  #cf222e;
+  --warning: #9a6700;
+  --info:    #0969da;
+}
+
+/* Role gradients (used by the sidebar/headers) in light mode.
+   Two selectors per role so it works whether data-role sits on
+   the same element as data-theme or on a child element. */
+[data-theme="light"][data-role="admin"],
+[data-theme="light"] [data-role="admin"] {
+  --role-gradient: linear-gradient(160deg, #eceeff 0%, #ffffff 55%);
+}
+[data-theme="light"][data-role="student"],
+[data-theme="light"] [data-role="student"] {
+  --role-gradient: linear-gradient(160deg, #fff4dc 0%, #ffffff 55%);
+}
+[data-theme="light"][data-role="donor"],
+[data-theme="light"] [data-role="donor"] {
+  --role-gradient: linear-gradient(160deg, #dcfaee 0%, #ffffff 55%);
+}
+
+/* ═══════════════════════════════════════════
+   SOFTER DARK THEME
+   Lighter slate-blue instead of near-black,
+   with brighter text so nothing disappears
+═══════════════════════════════════════════ */
+
+:root[data-theme="dark"] {
+  /* Surfaces */
+  --bg:            #1b2332;
+  --surface:       #243044;
+  --surface-2:     #2d3b52;
+  --surface-3:     #384863;
+  --border:        #44556f;
+  --border-subtle: #35455c;
+
+  /* Text */
+  --text:       #f1f5f9;
+  --text-muted: #b6c2d3;
+  --text-faint: #8a9ab0;
+
+  /* Status (brighter so they read on slate) */
+  --success: #4ade80;
+  --danger:  #f87171;
+  --warning: #fbbf24;
+  --info:    #60a5fa;
+}
+
+/* Role gradients, softened for dark mode */
+:root[data-theme="dark"][data-role="admin"] {
+  --role-gradient: linear-gradient(160deg, #2e3360 0%, #243044 55%);
+}
+:root[data-theme="dark"][data-role="student"] {
+  --role-gradient: linear-gradient(160deg, #40361f 0%, #243044 55%);
+}
+:root[data-theme="dark"][data-role="donor"] {
+  --role-gradient: linear-gradient(160deg, #1f4038 0%, #243044 55%);
+}

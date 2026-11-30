@@ -19,14 +19,14 @@ const NAV_CONFIG = {
     {
       group: 'People',
       items: [
-        { id: 'students',     label: 'Students',        icon: GraduationCap,  badge: 8 },
-        { id: 'donors',       label: 'Donors',          icon: Heart,          badge: 5 },
+        { id: 'students',     label: 'Students',        icon: GraduationCap},
+        { id: 'donors',       label: 'Donors',          icon: Heart },
       ],
     },
     {
       group: 'Operations',
       items: [
-        { id: 'applications', label: 'Applications',    icon: FileText,       badge: 37 },
+        { id: 'applications', label: 'Applications',    icon: FileText },
         { id: 'matching',     label: 'Matching Engine', icon: GitMerge },
       ],
     },
@@ -44,7 +44,7 @@ const NAV_CONFIG = {
       items: [
         { id: 'dashboard',    label: 'Dashboard',       icon: LayoutDashboard },
         { id: 'apply',        label: 'Apply for Aid',   icon: SendHorizonal },
-        { id: 'myapps',       label: 'My Applications', icon: FileText,       badge: 2 },
+        { id: 'myapps',       label: 'My Applications', icon: FileText },
       ],
     },
     {
@@ -59,7 +59,7 @@ const NAV_CONFIG = {
       group: 'Giving',
       items: [
         { id: 'dashboard',    label: 'Dashboard',       icon: LayoutDashboard },
-        { id: 'matching',     label: 'Student Matches', icon: GitMerge,       badge: 5 },
+        { id: 'matching',     label: 'Student Matches', icon: GitMerge },
       ],
     },
     {
@@ -110,8 +110,7 @@ export default function Sidebar() {
         {groups.map((group) => (
           <div key={group.group} className="nav-group">
             <div className="nav-group-label">{group.group}</div>
-            {group.items.map(({ id, label, icon: Icon, badge }) => (
-              <button
+            {group.items.map(({ id, label, icon: Icon, badge }) => (              <button
                 key={id}
                 className={`nav-link${activePage === id ? ' active' : ''}`}
                 onClick={() => navigate(id)}

@@ -2,7 +2,7 @@ import React from 'react';
 import { CheckCircle, Clock, ArrowRight, GraduationCap } from 'lucide-react';
 import { PageHeader, Section, Badge, Button, STATUS_VARIANT, Progress } from '../../components/shared';
 import { useApp } from '../../context/AppContext';
-import { fmtKES } from '../../data/mockData';
+import { fmtKES } from '../../utils/format';
 import { getFirstName } from "../../utils/getFirstName";
 
 const MY_APPS = [

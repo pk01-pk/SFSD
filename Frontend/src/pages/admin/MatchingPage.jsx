@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Check, X, RefreshCw } from 'lucide-react';
 import { PageHeader, Section, Button, EmptyState } from '../../components/shared';
-import { fmtKES } from '../../data/mockData';
+import { fmtKES } from '../../utils/format';
 import { api } from '../../services/api';
 
 export default function MatchingPage() {

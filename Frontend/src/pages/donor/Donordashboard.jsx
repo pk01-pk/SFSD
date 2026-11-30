@@ -1,49 +1,83 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Heart, Users, TrendingUp, ArrowRight } from 'lucide-react';
-import { PageHeader, Section, StatCard, Badge, Avatar, Button, STATUS_VARIANT } from '../../components/shared';
+import { PageHeader, Section, StatCard, Badge, Avatar, Button } from '../../components/shared';
 import { useApp } from '../../context/AppContext';
-import { fmtKES } from '../../data/mockData';
-import { getFirstName } from "../../utils/getFirstName";
-const HISTORY = [
-  { date: 'Jun 2026', student: 'Amara Kamau',  amount: 45000, status: 'active' },
-  { date: 'Jan 2026', student: 'Brian Mwangi', amount: 30000, status: 'completed' },
-  { date: 'Sep 2025', student: 'Cynthia Ouma', amount: 45000, status: 'completed' },
-];
+import { fmtKES, fmtDate } from '../../utils/format';
+import { getFirstName } from '../../utils/getFirstName';
+import { api } from '../../services/api';
 
-const SUGGESTIONS = [
-  { name: 'Felix Otieno',  program: 'Computer Science, Y2', need: 40000, match: 94 },
-  { name: 'Grace Achieng', program: 'Pharmacy, Y5',         need: 55000, match: 88 },
-  { name: 'Hassan Omar',   program: 'Civil Engineering, Y2',need: 35000, match: 82 },
-];
+const PAY_VARIANT = { completed: 'success', pending: 'warning', failed: 'danger', refunded: 'info' };
+
+function pickList(r) {
+  if (!r || r.status !== 'fulfilled') return [];
+  const d = r.value?.data;
+  return Array.isArray(d) ? d : [];
+}
 
 export default function DonorDashboard() {
   const { currentUser, navigate } = useApp();
+  const [me, setMe] = useState(null);
+  const [history, setHistory] = useState([]);
+  const [students, setStudents] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  async function load() {
+    setLoading(true);
+    const r = await Promise.allSettled([
+      api.get('/donors/me'),
+      api.get('/donations?limit=5'),
+      api.get('/donors/me/students'),
+    ]);
+    setMe(r[0].status === 'fulfilled' ? r[0].value?.data || null : null);
+    setHistory(pickList(r[1]));
+    setStudents(pickList(r[2]));
+    setLoading(false);
+  }
+
+  const totalGiven = Number(me?.total_donated || 0);
+  const activePledges = Number(me?.stats?.active_sponsorships || 0);
+  const show = (v) => (loading ? '…' : v);
 
   return (
     <div>
       <PageHeader
-      title={`Welcome back, ${getFirstName(currentUser)}`}
+        title={`Welcome back, ${getFirstName(currentUser)}`}
         subtitle="Your giving is changing lives — here's your impact so far"
       />
 
       <div className="stat-grid">
-        <StatCard label="Total Donated"    value={fmtKES(currentUser?.totalGiven || 120000)} icon={<Heart size={20} />} />
-        <StatCard label="Students Helped"  value={currentUser?.studentsHelped || 3}            icon={<Users size={20} />} />
-        <StatCard label="Active Pledges"   value="1" delta={0}                                  icon={<TrendingUp size={20} />} />
+        <StatCard label="Total Donated"   value={show(fmtKES(totalGiven))}      icon={<Heart size={20} />} />
+        <StatCard label="Students Helped" value={show(String(students.length))} icon={<Users size={20} />} />
+        <StatCard label="Active Pledges"  value={show(String(activePledges))}   icon={<TrendingUp size={20} />} />
       </div>
 
       <div className="grid-2">
-        <Section title="Giving History" actions={<Button variant="ghost" size="sm" onClick={() => navigate('payments')}>View all</Button>}>
+        <Section
+          title="Giving History"
+          actions={<Button variant="ghost" size="sm" onClick={() => navigate('payments')}>View all</Button>}
+        >
           <div className="table-wrap">
             <table className="tbl">
-              <thead><tr><th>Date</th><th>Student</th><th>Amount</th><th>Status</th></tr></thead>
+              <thead>
+                <tr><th>Date</th><th>Student</th><th>Amount</th><th>Status</th></tr>
+              </thead>
               <tbody>
-                {HISTORY.map((h, i) => (
-                  <tr key={i}>
-                    <td style={{ color: 'var(--text-muted)', fontSize: 12 }}>{h.date}</td>
-                    <td style={{ fontWeight: 500 }}>{h.student}</td>
+                {loading && (
+                  <tr><td colSpan={4} style={{ textAlign: 'center', padding: 30, color: 'var(--text-muted)' }}>Loading…</td></tr>
+                )}
+                {!loading && history.length === 0 && (
+                  <tr><td colSpan={4} style={{ textAlign: 'center', padding: 30, color: 'var(--text-muted)' }}>No donations recorded yet.</td></tr>
+                )}
+                {history.map(h => (
+                  <tr key={h.id}>
+                    <td style={{ color: 'var(--text-muted)', fontSize: 12 }}>{fmtDate(h.payment_date || h.created_at)}</td>
+                    <td style={{ fontWeight: 500 }}>{h.student_name || '—'}</td>
                     <td className="tbl-mono" style={{ fontWeight: 600 }}>{fmtKES(h.amount)}</td>
-                    <td><Badge variant={STATUS_VARIANT[h.status]}>{h.status}</Badge></td>
+                    <td><Badge variant={PAY_VARIANT[h.payment_status] || 'info'}>{h.payment_status}</Badge></td>
                   </tr>
                 ))}
               </tbody>
@@ -51,27 +85,34 @@ export default function DonorDashboard() {
           </div>
         </Section>
 
-        <Section title="Suggested Matches" subtitle="Students aligned with your giving focus" actions={<Button variant="ghost" size="sm" onClick={() => navigate('matching')}>View all</Button>}>
-          {SUGGESTIONS.map((s, i) => (
-            <div key={i} style={{
+        <Section
+          title="Students You Sponsor"
+          subtitle="Students currently matched to you"
+          actions={<Button variant="ghost" size="sm" onClick={() => navigate('matching')}>View all</Button>}
+        >
+          {loading && <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>Loading…</div>}
+          {!loading && students.length === 0 && (
+            <div style={{ color: 'var(--text-muted)', fontSize: 13, padding: '8px 0' }}>
+              No students have been matched to you yet. You will see them here once an administrator approves a match.
+            </div>
+          )}
+          {students.map((s, i) => (
+            <div key={`${s.id}-${i}`} style={{
               display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-              padding: '12px 0', borderBottom: i < SUGGESTIONS.length - 1 ? '1px solid var(--border-subtle)' : 'none',
+              padding: '12px 0', borderBottom: i < students.length - 1 ? '1px solid var(--border-subtle)' : 'none',
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <Avatar initials={s.name.split(' ').map(n => n[0]).join('')} size="sm" />
+                <Avatar initials={`${s.first_name?.[0] || ''}${s.last_name?.[0] || ''}`} size="sm" />
                 <div>
-                  <div style={{ fontWeight: 600, fontSize: 13 }}>{s.name}</div>
-                  <div style={{ color: 'var(--text-muted)', fontSize: 11.5 }}>{s.program}</div>
+                  <div style={{ fontWeight: 600, fontSize: 13 }}>{s.first_name} {s.last_name}</div>
+                  <div style={{ color: 'var(--text-muted)', fontSize: 11.5 }}>{s.course || s.institution || '—'}</div>
                 </div>
               </div>
-              <div style={{ textAlign: 'right' }}>
-                <div style={{ fontSize: 13, fontWeight: 700, fontFamily: 'var(--font-mono)' }}>{fmtKES(s.need)}</div>
-                <div style={{ fontSize: 11, color: 'var(--accent)', fontWeight: 600 }}>{s.match}% match</div>
-              </div>
+              <div className="tbl-mono" style={{ fontSize: 13, fontWeight: 700 }}>{fmtKES(s.amount)}</div>
             </div>
           ))}
           <Button variant="primary" size="sm" style={{ marginTop: 14 }} onClick={() => navigate('matching')}>
-            Browse All Matches <ArrowRight size={13} />
+            See all matches <ArrowRight size={13} />
           </Button>
         </Section>
       </div>

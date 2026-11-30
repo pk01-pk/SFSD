@@ -1,37 +1,27 @@
 import React, { useState, useEffect } from 'react';
-import {
-  BarChart, Bar, LineChart, Line, XAxis, YAxis, Tooltip,
-  ResponsiveContainer, CartesianGrid,
-} from 'recharts';
-import { Users, DollarSign, FileText, TrendingUp, AlertTriangle, CheckCircle, Clock } from 'lucide-react';
+import { Users, FileText, TrendingUp, UserCheck } from 'lucide-react';
 import { StatCard, PageHeader, Section, Badge, Avatar } from '../../components/shared';
-import { CHART_MONTHLY, APPLICATIONS, fmtKES, fmtDate } from '../../data/mockData';
+import { fmtKES, fmtDate } from '../../utils/format';
 import { api } from '../../services/api';
 import { useApp } from '../../context/AppContext.jsx';
 
-const CUSTOM_TOOLTIP = ({ active, payload, label }) => {
-  if (!active || !payload?.length) return null;
-  return (
-    <div style={{ background: '#21262d', border: '1px solid #30363d', borderRadius: 8, padding: '10px 14px', fontSize: 12 }}>
-      <div style={{ fontWeight: 600, marginBottom: 6, color: '#e6edf3' }}>{label}</div>
-      {payload.map(p => (
-        <div key={p.name} style={{ color: p.color, display: 'flex', gap: 8, justifyContent: 'space-between' }}>
-          <span>{p.name}</span><span style={{ fontWeight: 600 }}>{p.value}</span>
-        </div>
-      ))}
-    </div>
-  );
-};
-
-const ALERTS = [
-  { icon: AlertTriangle, color: '#e3b341', text: '3 applications awaiting review for more than 48 hours' },
-  { icon: Clock,         color: '#58a6ff', text: 'TechFund Kenya pledge renewal due in 7 days' },
-  { icon: CheckCircle,   color: '#3fb950', text: 'June disbursement cycle processed — 41 students funded' },
-];
-
-const RECENT_APPS = APPLICATIONS.slice(0, 5);
-
 const STATUS_V = { pending: 'warning', approved: 'success', review: 'info', rejected: 'danger' };
+
+function toAppRow(a) {
+  const name =
+    a.student_name ||
+    a.name ||
+    `${a.first_name || ''} ${a.last_name || ''}`.trim() ||
+    a.email ||
+    'Unknown';
+  return {
+    id: a.id,
+    student: name,
+    amount: Number(a.amount_requested ?? a.amount ?? 0),
+    status: a.status || 'pending',
+    submitted: a.created_at || a.submitted_at || a.submitted || null,
+  };
+}
 
 export default function AdminDashboard() {
   const [pendingUsers, setPendingUsers] = useState([]);
@@ -40,10 +30,14 @@ export default function AdminDashboard() {
   const [approvingId, setApprovingId] = useState(null);
   const [exportLoading, setExportLoading] = useState(false);
   const [exportError, setExportError] = useState('');
+  const [stats, setStats] = useState({ students: 0, donors: 0, pendingApps: 0 });
+  const [statsLoading, setStatsLoading] = useState(true);
+  const [recentApps, setRecentApps] = useState([]);
   const { navigate } = useApp();
 
   useEffect(() => {
     loadPendingUsers();
+    loadStats();
   }, []);
 
   async function loadPendingUsers() {
@@ -59,11 +53,41 @@ export default function AdminDashboard() {
     }
   }
 
+  async function loadStats() {
+    setStatsLoading(true);
+    const results = await Promise.allSettled([
+      api.get('/students?limit=1'),
+      api.get('/donors?limit=1'),
+      api.get('/applications?status=pending&limit=1'),
+      api.get('/applications?limit=5'),
+    ]);
+
+    const total = (r) => {
+      if (r.status !== 'fulfilled') return 0;
+      const v = r.value;
+      if (v.pagination && typeof v.pagination.total === 'number') return v.pagination.total;
+      return Array.isArray(v.data) ? v.data.length : 0;
+    };
+
+    setStats({
+      students: total(results[0]),
+      donors: total(results[1]),
+      pendingApps: total(results[2]),
+    });
+
+    if (results[3].status === 'fulfilled') {
+      const list = Array.isArray(results[3].value.data) ? results[3].value.data : [];
+      setRecentApps(list.map(toAppRow));
+    }
+    setStatsLoading(false);
+  }
+
   async function handleApprove(id) {
     setApprovingId(id);
     try {
       await api.put(`/admin/users/${id}/toggle-active`);
       setPendingUsers(prev => prev.filter(u => u.id !== id));
+      loadStats();
     } catch (err) {
       setPendingError(err.message);
     } finally {
@@ -116,19 +140,22 @@ export default function AdminDashboard() {
       setExportLoading(false);
     }
   }
+
+  const show = (n) => (statsLoading ? '…' : String(n));
+
   return (
     <div>
       <PageHeader
         title="Platform Overview"
-        subtitle="SFSD Admin Dashboard · June 2026"
+        subtitle="SFSD Admin Dashboard"
       />
 
       {/* KPI Row */}
       <div className="stat-grid">
-        <StatCard label="Registered Students" value="1,284" delta={4.2}  deltaLabel="vs May"  icon={<Users size={20} />} />
-        <StatCard label="Active Donors"        value="89"    delta={2.1}  deltaLabel="vs May"  icon={<TrendingUp size={20} />} />
-        <StatCard label="Disbursed (KES)"      value="4.2M"  delta={8.7}  deltaLabel="vs May"  icon={<DollarSign size={20} />} />
-        <StatCard label="Pending Applications" value="37"    delta={-3.1} deltaLabel="vs May"  icon={<FileText size={20} />} />
+        <StatCard label="Registered Students"  value={show(stats.students)}    icon={<Users size={20} />} />
+        <StatCard label="Registered Donors"    value={show(stats.donors)}      icon={<TrendingUp size={20} />} />
+        <StatCard label="Pending Applications" value={show(stats.pendingApps)} icon={<FileText size={20} />} />
+        <StatCard label="Pending Accounts"     value={pendingLoading ? '…' : String(pendingUsers.length)} icon={<UserCheck size={20} />} />
       </div>
 
       {/* Pending Accounts */}
@@ -159,7 +186,7 @@ export default function AdminDashboard() {
                     </td>
                     <td><Badge variant="info">{u.role}</Badge></td>
                     <td style={{ color: 'var(--text-muted)', fontSize: 12 }}>{fmtDate(u.created_at)}</td>
-                  <td>
+                    <td>
                       <div style={{ display: 'flex', gap: 8 }}>
                         <button
                           className="btn btn-primary btn-sm"
@@ -185,37 +212,12 @@ export default function AdminDashboard() {
         )}
       </Section>
 
-      {/* Charts row */}
-      <div className="grid-2 mb-6">
-        <Section title="Applications & Approvals" subtitle="6-month trend">
-          <ResponsiveContainer width="100%" height={210}>
-            <BarChart data={CHART_MONTHLY} barGap={4} barSize={12}>
-              <CartesianGrid stroke="#21262d" vertical={false} />
-              <XAxis dataKey="month" tick={{ fill: '#8b949e', fontSize: 11 }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fill: '#8b949e', fontSize: 11 }} axisLine={false} tickLine={false} />
-              <Tooltip content={<CUSTOM_TOOLTIP />} />
-              <Bar dataKey="applications" name="Applications" fill="#6366f1" radius={[4,4,0,0]} />
-              <Bar dataKey="approved"     name="Approved"     fill="#3fb950" radius={[4,4,0,0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </Section>
-
-        <Section title="Monthly Disbursements" subtitle="KES '000">
-          <ResponsiveContainer width="100%" height={210}>
-            <LineChart data={CHART_MONTHLY}>
-              <CartesianGrid stroke="#21262d" vertical={false} />
-              <XAxis dataKey="month" tick={{ fill: '#8b949e', fontSize: 11 }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fill: '#8b949e', fontSize: 11 }} axisLine={false} tickLine={false} />
-              <Tooltip content={<CUSTOM_TOOLTIP />} />
-              <Line type="monotone" dataKey="disbursed" name="Disbursed (K)" stroke="#6366f1" strokeWidth={2.5} dot={{ fill: '#6366f1', r: 4, strokeWidth: 0 }} activeDot={{ r: 6 }} />
-            </LineChart>
-          </ResponsiveContainer>
-        </Section>
-      </div>
-
       {/* Bottom row */}
       <div className="grid-2">
-        <Section title="Recent Applications" actions={<button className="btn btn-ghost btn-sm" style={{ color: 'var(--accent)' }}>View all →</button>}>
+        <Section
+          title="Recent Applications"
+          actions={<button className="btn btn-ghost btn-sm" style={{ color: 'var(--accent)' }} onClick={() => navigate('applications')}>View all →</button>}
+        >
           <div className="table-wrap">
             <table className="tbl">
               <thead>
@@ -224,7 +226,10 @@ export default function AdminDashboard() {
                 </tr>
               </thead>
               <tbody>
-                {RECENT_APPS.map(app => (
+                {recentApps.length === 0 && (
+                  <tr><td colSpan={4} style={{ textAlign: 'center', padding: 30, color: 'var(--text-muted)' }}>No applications yet.</td></tr>
+                )}
+                {recentApps.map(app => (
                   <tr key={app.id}>
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
@@ -246,22 +251,10 @@ export default function AdminDashboard() {
         </Section>
 
         <Section title="Alerts & Actions">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {ALERTS.map((a, i) => {
-              const Icon = a.icon;
-              return (
-                <div key={i} style={{
-                  display: 'flex', alignItems: 'flex-start', gap: 12,
-                  padding: '12px 14px',
-                  background: 'var(--surface-2)',
-                  borderRadius: 'var(--radius-sm)',
-                  border: '1px solid var(--border-subtle)',
-                }}>
-                  <Icon size={15} color={a.color} style={{ marginTop: 2, flexShrink: 0 }} />
-                  <span style={{ fontSize: 13, lineHeight: 1.5 }}>{a.text}</span>
-                </div>
-              );
-            })}
+          <div style={{ fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.6 }}>
+            {pendingUsers.length > 0
+              ? `${pendingUsers.length} account(s) are waiting for your approval.`
+              : 'Nothing needs your attention right now.'}
           </div>
 
           <div className="divider" />

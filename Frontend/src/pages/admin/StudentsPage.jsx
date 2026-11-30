@@ -1,7 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Search, Plus, Download } from 'lucide-react';
 import { PageHeader, Section, Badge, Avatar, SlidePanel, DetailRow, Button, SortTh, STATUS_VARIANT } from '../../components/shared';
-import { fmtKES, fmtDate } from '../../data/mockData';
+import { fmtKES, fmtDate } from '../../utils/format';
 import { api } from '../../services/api';
 
 const COLS = [
@@ -12,6 +12,29 @@ const COLS = [
   { key: 'funded',  label: 'Funded'   },
   { key: 'status',  label: 'Status'   },
 ];
+
+// ── Convert a backend student row into the shape this page uses ──────────────
+function normalizeStudent(s) {
+  const first = s.first_name || '';
+  const last = s.last_name || '';
+  const fullName =
+    s.name ||
+    `${first} ${last}`.trim() ||
+    (s.email ? s.email.split('@')[0] : 'Unnamed');
+
+  return {
+    id: String(s.id ?? s.student_id ?? s.user_id ?? ''),
+    name: fullName,
+    email: s.email || '',
+    phone: s.phone || '',
+    program: s.course || s.program || '—',
+    year: s.year_of_study ?? s.year ?? '—',
+    gpa: s.gpa ?? '—',
+    funded: Number(s.funded || s.total_funded || 0),
+    status: (s.is_active === 0 || s.is_active === false) ? 'pending' : (s.enrollment_status || 'active'),
+    joined: s.created_at || s.joined || null,
+  };
+}
 
 // ── CSV export helper ────────────────────────────────────────────────────────
 function exportCSV(filename, columns, data) {
@@ -120,6 +143,26 @@ export default function StudentsPage() {
   const [sortDir, setSortDir] = useState('asc');
   const [panel,   setPanel]   = useState(null);
   const [showAdd, setShowAdd] = useState(false);
+    const [loading, setLoading] = useState(true);
+  const [error,   setError]   = useState('');
+
+  useEffect(() => {
+    loadStudents();
+  }, []);
+
+  async function loadStudents() {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await api.get('/students?limit=100');
+      const list = Array.isArray(res.data) ? res.data : (res.data?.students || []);
+      setStudents(list.map(normalizeStudent));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
 
   function onSort(key) {
     if (sortKey === key) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
@@ -165,7 +208,6 @@ export default function StudentsPage() {
         actions={
           <>
             <Button variant="secondary" size="sm" onClick={handleExport}><Download size={13} />Export</Button>
-            <Button variant="primary"   size="sm" onClick={() => setShowAdd(true)}><Plus size={13} />Add Student</Button>
           </>
         }
       />
@@ -197,8 +239,16 @@ export default function StudentsPage() {
               </tr>
             </thead>
             <tbody>
-              {rows.length === 0 && (
-                <tr><td colSpan={7} style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>No students match your filters.</td></tr>
+              {loading && (
+                <tr><td colSpan={7} style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>Loading students…</td></tr>
+              )}
+              {!loading && error && (
+                <tr><td colSpan={7} style={{ textAlign: 'center', padding: 40, color: '#f85149' }}>{error}</td></tr>
+              )}
+              {!loading && !error && rows.length === 0 && (
+                <tr><td colSpan={7} style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
+                  {students.length === 0 ? 'No students have registered yet.' : 'No students match your filters.'}
+                </td></tr>
               )}
               {rows.map(s => (
                 <tr key={s.id} className={panel?.id === s.id ? 'row-selected' : ''}>
@@ -254,7 +304,7 @@ export default function StudentsPage() {
       {showAdd && (
         <AddStudentModal
           onClose={() => setShowAdd(false)}
-          onCreated={(newStudent) => setStudents(prev => [...prev, newStudent])}
+          onCreated={() => loadStudents()}
         />
       )}
     </div>
