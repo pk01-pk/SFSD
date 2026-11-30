@@ -5,7 +5,6 @@ import { useApp } from '../../context/AppContext';
 import { fmtKES, fmtDate } from '../../utils/format';
 import { api } from '../../services/api';
 
-// If the database only accepts different values, change them here.
 const PAYMENT_METHODS = [
   ['bank_transfer', 'Bank transfer'],
   ['mpesa', 'M-Pesa'],
@@ -84,7 +83,11 @@ export default function PaymentsPage() {
       else if (res.data && typeof res.data === 'object') {
         list = Object.values(res.data).find(Array.isArray) || [];
       }
-      setTxns(list.map(normalize));
+      setTxns(
+        list
+          .map(normalize)
+          .sort((a, b) => (b.status === 'pending') - (a.status === 'pending'))
+      );
     } catch (err) {
       setError(err.message);
     } finally {
@@ -137,11 +140,25 @@ export default function PaymentsPage() {
     }
   }
 
+  async function updateStatus(id, payment_status) {
+    const word = payment_status === 'completed' ? 'confirm' : 'reject';
+    if (!window.confirm(`Are you sure you want to ${word} this payment?`)) return;
+    try {
+      await api.patch(`/donations/${id}/status`, { payment_status });
+      setFormOk(`Payment #${id} ${payment_status === 'completed' ? 'confirmed' : 'rejected'}.`);
+      load();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
   const title = role === 'student' ? 'My Disbursements' : role === 'donor' ? 'Giving History' : 'Payments & Transactions';
   const totalLabel = role === 'student' ? 'Total Received' : role === 'donor' ? 'Total Given' : 'Total Processed';
   const total = txns.filter(t => t.status === 'completed').reduce((s, t) => s + t.amount, 0);
+  const pendingCount = txns.filter(t => t.status === 'pending').length;
   const sign = role === 'student' ? '+' : role === 'donor' ? '−' : '';
   const amountColor = role === 'student' ? '#3fb950' : 'var(--text)';
+  const colCount = role === 'admin' ? 7 : 5;
 
   return (
     <div>
@@ -166,14 +183,21 @@ export default function PaymentsPage() {
         <div style={{ color: '#3fb950', fontSize: 13, marginBottom: 14 }}>{formOk}</div>
       )}
 
+      {role === 'admin' && pendingCount > 0 && (
+        <div style={{
+          padding: 14, borderRadius: 10, marginBottom: 16, fontSize: 13,
+          background: 'rgba(245,158,11,0.12)', border: '1px solid #f59e0b', color: '#f59e0b',
+        }}>
+          {pendingCount} donation{pendingCount === 1 ? '' : 's'} awaiting your approval. Check the reference code against your bank or M-Pesa statement, then click Confirm.
+        </div>
+      )}
+
       {role === 'donor' && showForm && (
         <Section title="Record a donation" style={{ maxWidth: 600, marginBottom: 20 }}>
           <p style={{ fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.6, marginBottom: 16 }}>
             Pay by bank transfer or M-Pesa first, then record the payment here with its reference code.
             An administrator confirms it once the money has been received.
           </p>
-
-          {formError && <div style={{ color: '#f85149', fontSize: 13, marginBottom: 14 }}>{formError}</div>}
 
           <Field label="Which student is this for?">
             <Select value={form.student_id} onChange={set('student_id')}>
@@ -211,6 +235,8 @@ export default function PaymentsPage() {
             />
           </div>
 
+          {formError && <div style={{ color: '#f85149', fontSize: 13, marginBottom: 14 }}>{formError}</div>}
+
           <div style={{ display: 'flex', gap: 8 }}>
             <Button variant="primary" onClick={submitDonation} disabled={submitting}>
               {submitting ? 'Recording…' : 'Record donation'}
@@ -244,17 +270,18 @@ export default function PaymentsPage() {
                 <th style={{ textAlign: 'right' }}>Amount (KES)</th>
                 {role === 'admin' && <th>Ref</th>}
                 <th>Status</th>
+                {role === 'admin' && <th>Action</th>}
               </tr>
             </thead>
             <tbody>
               {loading && (
-                <tr><td colSpan={6} style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>Loading…</td></tr>
+                <tr><td colSpan={colCount} style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>Loading…</td></tr>
               )}
               {!loading && error && (
-                <tr><td colSpan={6} style={{ textAlign: 'center', padding: 40, color: '#f85149' }}>{error}</td></tr>
+                <tr><td colSpan={colCount} style={{ textAlign: 'center', padding: 40, color: '#f85149' }}>{error}</td></tr>
               )}
               {!loading && !error && txns.length === 0 && (
-                <tr><td colSpan={6} style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>No payments recorded yet.</td></tr>
+                <tr><td colSpan={colCount} style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>No payments recorded yet.</td></tr>
               )}
               {txns.map(t => (
                 <tr key={t.id}>
@@ -279,6 +306,16 @@ export default function PaymentsPage() {
                   </td>
                   {role === 'admin' && <td className="tbl-mono" style={{ fontSize: 12, color: 'var(--text-muted)' }}>{t.ref || '—'}</td>}
                   <td><Badge variant={STATUS_VARIANT[t.status]}>{t.status}</Badge></td>
+                  {role === 'admin' && (
+                    <td>
+                      {t.status === 'pending' ? (
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <Button variant="primary" size="sm" onClick={() => updateStatus(t.id, 'completed')}>Confirm</Button>
+                          <Button variant="secondary" size="sm" onClick={() => updateStatus(t.id, 'failed')}>Reject</Button>
+                        </div>
+                      ) : '—'}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
