@@ -74,6 +74,23 @@ const createDonation = async (req, res) => {
        receipt, is_anonymous ? 1 : 0]
     );
 
+    // Tell the donor what happens next, and alert the administrators
+    if (req.user.role === 'donor') {
+      await run(
+        `INSERT INTO notifications (user_id, title, message, type) VALUES (?, ?, ?, 'info')`,
+        [req.user.id, 'Donation recorded',
+         `Your donation of ${currency} ${amount} has been recorded. Please allow 48 hours for an administrator to confirm it.`]
+      );
+    }
+    const admins = await all('SELECT id FROM users WHERE role = ?', ['admin']);
+    for (const admin of admins) {
+      await run(
+        `INSERT INTO notifications (user_id, title, message, type) VALUES (?, ?, ?, 'info')`,
+        [admin.id, 'Donation awaiting confirmation',
+         `A donation of ${currency} ${amount} (reference: ${transaction_reference || 'none'}) needs to be confirmed.`]
+      );
+    }
+
     audit(req, 'CREATE_DONATION', 'donations', result.insertId, { amount, payment_method });
     const donation = await get('SELECT * FROM donations WHERE id = ?', [result.insertId]);
     return success(res, { data: donation }, 'Donation recorded.', 201);
@@ -87,6 +104,9 @@ const confirmDonation = async (req, res) => {
     const { id } = req.params;
     const donation = await get('SELECT * FROM donations WHERE id = ?', [id]);
     if (!donation) return error(res, 'Donation not found.', 404);
+    if (donation.payment_status === 'completed') {
+      return error(res, 'This donation has already been confirmed.', 400);
+    }
 
     await run("UPDATE donations SET payment_status = 'completed', payment_date = NOW() WHERE id = ?", [id]);
     await run('UPDATE donors SET total_donated = total_donated + ? WHERE id = ?',

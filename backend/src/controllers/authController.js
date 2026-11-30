@@ -18,10 +18,12 @@ const register = async (req, res) => {
     const existing = await get('SELECT id FROM users WHERE email = ?', [email.toLowerCase()]);
     if (existing) return error(res, 'Email already registered.', 409);
 
+    // Donors can log in immediately. Students wait for administrator approval.
+    const isDonor = role === 'donor';
     const hashed = await bcrypt.hash(password, 12);
     const result = await run(
       'INSERT INTO users (email, password, role, is_active) VALUES (?, ?, ?, ?)',
-      [email.toLowerCase(), hashed, role, 0]
+      [email.toLowerCase(), hashed, role, isDonor ? 1 : 0]
     );
     const userId = result.insertId;
 
@@ -40,15 +42,22 @@ const register = async (req, res) => {
     }
 
     const admins = await all('SELECT id FROM users WHERE role = ?', ['admin']);
+    const adminNote = isDonor
+      ? `${first_name} ${last_name} registered as a donor.`
+      : `${first_name} ${last_name} registered as a student and is waiting for approval.`;
     for (const admin of admins) {
       await run(
         `INSERT INTO notifications (user_id, title, message, type) VALUES (?, ?, ?, 'info')`,
-        [admin.id, 'New Registration', `${first_name} ${last_name} registered as ${role}.`]
+        [admin.id, 'New Registration', adminNote]
       );
     }
 
     audit(req, 'REGISTER', 'users', userId, { role, email });
-    return success(res, {}, 'Registration successful. Your account is pending admin approval — you will be able to log in once approved.', 201);
+
+    const message = isDonor
+      ? 'Registration successful. Your donor account is ready, so you can log in now.'
+      : 'Registration successful. Your account must be approved by an administrator, which can take at least 48 hours. You will be able to log in once it is approved.';
+    return success(res, {}, message, 201);
   } catch (err) {
     console.error('[AUTH] register:', err);
     return error(res, err.message, 500);
@@ -60,8 +69,11 @@ const login = async (req, res) => {
     const { email, password } = req.body;
 
     const user = await get('SELECT * FROM users WHERE email = ?', [email.toLowerCase()]);
-    if (!user)           return error(res, 'Invalid email or password.', 401);
-if (!user.is_active) return error(res, 'Your account is pending admin approval. Please check back later.', 403);
+    if (!user) return error(res, 'Invalid email or password.', 401);
+    if (!user.is_active) {
+      return error(res, 'Your account is still awaiting administrator approval, which can take at least 48 hours. Please try again later.', 403);
+    }
+
     const match = await bcrypt.compare(password, user.password);
     if (!match) return error(res, 'Invalid email or password.', 401);
 
