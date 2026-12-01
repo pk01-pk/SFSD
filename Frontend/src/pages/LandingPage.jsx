@@ -1,5 +1,5 @@
-import { useState } from "react";
-
+import { useState, useEffect } from "react";
+import { api } from "../services/api";
 
 // ── Icons ─────────────────────────────────────────────────────────────────────
 
@@ -25,6 +25,12 @@ const IconGrad = () => (
   </svg>
 );
 
+const IconCash = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+    <rect x="2" y="6" width="20" height="12" rx="2"/>
+    <circle cx="12" cy="12" r="3"/>
+  </svg>
+);
 const IconShield = () => (
   <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
     <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -246,12 +252,29 @@ function Header({ onLogin, onRegister }) {
 // ── HERO ──────────────────────────────────────────────────────────────────────
 
 function Hero({ onLogin, onRegister }) {
-  
+  const [live, setLive] = useState({ status: "loading", data: null });
+
+  useEffect(() => {
+    let alive = true;
+    api.get("/public/stats")
+      .then(res => { if (alive) setLive({ status: "ok", data: res.data }); })
+      .catch(() => { if (alive) setLive({ status: "error", data: null }); });
+    return () => { alive = false; };
+  }, []);
+
+  // "…" while loading, "—" if the server can't be reached or there is nothing to show
+  const show = (value) => {
+    if (live.status === "loading") return "…";
+    if (live.status === "error" || value === null || value === undefined) return "—";
+    return value;
+  };
+  const d = live.data || {};
 
   const stats = [
-    { icon: <IconStudents />, value: "1200+", label: "Students Supported", color: C.blue  },
-    { icon: <IconHeart />,    value: "850+",  label: "Active Donors",      color: C.green },
-    { icon: <IconGrad />,     value: "95%",   label: "Success Rate",       color: C.blue  },
+    { icon: <IconStudents />, value: show(d.students_supported), label: "Students Supported", color: C.blue  },
+    { icon: <IconHeart />,    value: show(d.active_donors),      label: "Active Donors",      color: C.green },
+    { icon: <IconCash />,     value: show(d.funds_raised === undefined ? undefined : `KES ${Number(d.funds_raised).toLocaleString("en-KE")}`), label: "Funds Raised", color: C.blue },
+    { icon: <IconGrad />,     value: show(d.approval_rate === null || d.approval_rate === undefined ? null : `${d.approval_rate}%`), label: "Approval Rate", color: C.green },
   ];
 
   return (
@@ -311,7 +334,7 @@ function Hero({ onLogin, onRegister }) {
             </button>
           </div>
 
-          <div style={{ display: "flex", gap: 40 }}>
+          <div style={{ display: "flex", gap: 32, flexWrap: "wrap" }}>
             {stats.map(stat => (
               <div key={stat.label} style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
                 <div style={{ color: stat.color, marginTop: 2 }}>{stat.icon}</div>
@@ -369,7 +392,7 @@ function About() {
     {
       icon:  <IconChart />,
       title: "Our Impact",
-      desc:  "We've matched hundreds of students with donors, routing fees directly to institutions and tracking every shilling through to graduation.",
+      desc:  "We match approved students with donors, route fees directly to institutions and track every shilling through to graduation.",
     },
   ];
 
@@ -682,16 +705,25 @@ function Donors({ onRegister }) {
 
 function Contact() {
   const [form, setForm] = useState({ name: "", email: "", message: "" });
-  const [sent, setSent] = useState(false);
+  const [status, setStatus] = useState("idle");
+  const [errorMsg, setErrorMsg] = useState("");
 
   function handleChange(e) {
     setForm({ ...form, [e.target.name]: e.target.value });
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
-    setSent(true);
-    setForm({ name: "", email: "", message: "" });
+    setStatus("sending");
+    setErrorMsg("");
+    try {
+      await api.post("/public/contact", form);
+      setStatus("sent");
+      setForm({ name: "", email: "", message: "" });
+    } catch (err) {
+      setErrorMsg(err.message);
+      setStatus("error");
+    }
   }
 
   const contactInfo = [
@@ -795,10 +827,17 @@ function Contact() {
                 resize:       "vertical",
               }}
             />
-            <button type="submit" style={{ ...btn(C.blue, C.white), justifyContent: "center" }}>
-              Send Message
+             <button
+              type="submit"
+              disabled={status === "sending"}
+              style={{ ...btn(C.blue, C.white), justifyContent: "center", opacity: status === "sending" ? 0.7 : 1 }}
+            >
+              {status === "sending" ? "Sending…" : "Send Message"}
             </button>
-            {sent && (
+            {status === "error" && (
+              <div style={{ fontSize: 13, color: "#dc2626", fontWeight: 600 }}>{errorMsg}</div>
+            )}
+            {status === "sent" && (
               <div style={{ fontSize: 13, color: C.green, fontWeight: 600 }}>
                 Thanks — we'll get back to you soon.
               </div>
@@ -967,7 +1006,7 @@ function Footer() {
         margin:         "0 auto",
       }}>
         <span style={{ fontSize: 12, color: "rgba(255,255,255,.45)" }}>
-          © 2025 Student Support System. All Rights Reserved.
+          © 2026 Student Support System. All Rights Reserved.
         </span>
         <div style={{ display: "flex", gap: 20 }}>
           <a href="#" style={{ fontSize: 12, color: "rgba(255,255,255,.45)", textDecoration: "none" }}>

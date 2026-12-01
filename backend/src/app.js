@@ -13,6 +13,7 @@ const sponsorshipRoutes  = require('./routes/sponsorships');
 const donationRoutes     = require('./routes/donations');
 const notificationRoutes = require('./routes/notifications');
 const adminRoutes        = require('./routes/admin');
+const publicRoutes       = require('./routes/public');
 
 const app = express();
 
@@ -51,6 +52,7 @@ app.use('/api/sponsorships',  sponsorshipRoutes);
 app.use('/api/donations',     donationRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/admin',         adminRoutes);
+app.use('/api/public',        publicRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
