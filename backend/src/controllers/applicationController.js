@@ -111,15 +111,23 @@ const reviewApplication = async (req, res) => {
     const { status, amount_approved, admin_notes } = req.body;
 
     const application = await get('SELECT * FROM applications WHERE id = ?', [id]);
-    if (!application) return error(res, 'Application not found.', 404);
+     if (!application) return error(res, 'Application not found.', 404);
+    if (application.status === 'cancelled') {
+      return error(res, 'A cancelled application cannot be reviewed.', 400);
+    }
+
+    // Keep an approved amount only while the application is approved; clear it on reject or under review
+    const finalAmount = (status === 'approved' || status === 'partially_approved')
+      ? (amount_approved ?? application.amount_approved ?? null)
+      : null;
 
     await run(
       `UPDATE applications SET status = ?,
-         amount_approved = COALESCE(?, amount_approved),
+         amount_approved = ?,
          admin_notes = COALESCE(?, admin_notes),
          reviewed_by = ?, reviewed_at = NOW()
        WHERE id = ?`,
-      [status, amount_approved ?? null, admin_notes ?? null, req.user.id, id]
+      [status, finalAmount, admin_notes ?? null, req.user.id, id]
     );
 
     const studentUser = await get('SELECT user_id FROM students WHERE id = ?', [application.student_id]);

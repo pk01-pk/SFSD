@@ -88,14 +88,19 @@ export default function ApplicationsPage() {
   }
 
   async function act(app, newStatus) {
-    if (newStatus === 'rejected' && !window.confirm('Reject this application?')) return;
+    if (app.status === newStatus) return;
+    if (newStatus === 'rejected' && !window.confirm(
+      app.status === 'approved'
+        ? 'This application was approved earlier. Reject it now?'
+        : 'Reject this application?'
+    )) return;
     setBusyId(app.id);
     setError('');
     try {
       const body = { status: newStatus };
       if (newStatus === 'approved') body.amount_approved = app.amount;
       await api.put(`/applications/${app.id}/review`, body);
-      const newApproved = newStatus === 'approved' ? app.amount : app.approved;
+      const newApproved = newStatus === 'approved' ? app.amount : null;
       setApps(prev => prev.map(a => (a.id === app.id ? { ...a, status: newStatus, approved: newApproved } : a)));
       setPanel(p => (p && p.id === app.id ? { ...p, status: newStatus, approved: newApproved } : p));
     } catch (err) {
@@ -182,7 +187,7 @@ export default function ApplicationsPage() {
                   <td style={{ color: 'var(--text-muted)', fontSize: 12 }}>{fmtDate(app.submitted)}</td>
                   <td>
                     <div style={{ display: 'flex', gap: 4 }}>
-                      {(app.status === 'pending' || app.status === 'under_review') && (
+                      {app.status !== 'cancelled' && (
                         <>
                           <button
                             className="btn btn-ghost btn-sm"
@@ -258,7 +263,7 @@ export default function ApplicationsPage() {
             </div>
           </div>
 
-          {(panel.status === 'pending' || panel.status === 'under_review') && (
+          {panel.status !== 'cancelled' && (
             <div style={{ display: 'flex', gap: 8, marginTop: 20 }}>
               <Button variant="primary" size="sm" disabled={busyId === panel.id} onClick={() => act(panel, 'approved')}>
                 <Check size={13} /> Approve

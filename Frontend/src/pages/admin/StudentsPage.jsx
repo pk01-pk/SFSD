@@ -4,6 +4,10 @@ import { PageHeader, Section, Badge, Avatar, SlidePanel, DetailRow, Button, Sort
 import { fmtKES, fmtDate } from '../../utils/format';
 import { api } from '../../services/api';
 
+const APP_VARIANT = {
+  pending: 'warning', under_review: 'info', approved: 'success',
+  partially_approved: 'success', rejected: 'danger', cancelled: 'info',
+};
 const COLS = [
   { key: 'name',    label: 'Student'  },
   { key: 'program', label: 'Program'  },
@@ -25,6 +29,8 @@ function normalizeStudent(s) {
   return {
     id: String(s.id ?? s.student_id ?? s.user_id ?? ''),
     name: fullName,
+    first_name: first,
+    last_name: last,
     email: s.email || '',
     phone: s.phone || '',
     program: s.course || s.program || '—',
@@ -143,7 +149,13 @@ export default function StudentsPage() {
   const [sortDir, setSortDir] = useState('asc');
   const [panel,   setPanel]   = useState(null);
   const [showAdd, setShowAdd] = useState(false);
-    const [loading, setLoading] = useState(true);
+  const [editing, setEditing] = useState(false);
+  const [editForm, setEditForm] = useState({});
+  const [busy, setBusy] = useState(false);
+  const [panelError, setPanelError] = useState('');
+  const [actionMsg, setActionMsg] = useState('');
+  const [studentApps, setStudentApps] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [error,   setError]   = useState('');
 
   useEffect(() => {
@@ -161,6 +173,74 @@ export default function StudentsPage() {
       setError(err.message);
     } finally {
       setLoading(false);
+    }
+  }
+
+    async function viewApplications() {
+    setPanelError('');
+    setStudentApps({ loading: true, list: [] });
+    try {
+      const res = await api.get(`/applications?student_id=${panel.id}&limit=100`);
+      const list = Array.isArray(res.data) ? res.data : [];
+      setStudentApps({ loading: false, list });
+    } catch (err) {
+      setStudentApps(null);
+      setPanelError(err.message);
+    }
+  }  
+  function startEdit() {
+    setPanelError('');
+    setEditForm({
+      first_name: panel.first_name || '',
+      last_name: panel.last_name || '',
+      phone: panel.phone || '',
+      course: panel.program === '—' ? '' : panel.program,
+      year_of_study: panel.year === '—' ? '' : panel.year,
+      gpa: panel.gpa === '—' ? '' : panel.gpa,
+    });
+    setEditing(true);
+  }
+
+  async function saveEdit() {
+    setBusy(true);
+    setPanelError('');
+    try {
+      await api.put(`/students/${panel.id}`, {
+        first_name: editForm.first_name || null,
+        last_name: editForm.last_name || null,
+        phone: editForm.phone || null,
+        course: editForm.course || null,
+        year_of_study: editForm.year_of_study === '' ? null : Number(editForm.year_of_study),
+        gpa: editForm.gpa === '' ? null : Number(editForm.gpa),
+      });
+      await loadStudents();
+      setEditing(false);
+      setPanel(null);
+      setActionMsg('Student details updated.');
+    } catch (err) {
+      setPanelError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleSuspend() {
+    const suspending = panel.status !== 'suspended';
+    const word = suspending ? 'suspend' : 'reactivate';
+    if (!window.confirm(`Are you sure you want to ${word} ${panel.name}?`)) return;
+    setBusy(true);
+    setPanelError('');
+    try {
+      await api.put(`/students/${panel.id}`, {
+        enrollment_status: suspending ? 'suspended' : 'active',
+      });
+      await loadStudents();
+      setPanel(null);
+      setActionMsg(`${panel.name} has been ${suspending ? 'suspended' : 'reactivated'}.`);
+    } catch (err) {
+      setPanelError(err.message);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -212,6 +292,9 @@ export default function StudentsPage() {
         }
       />
 
+      {actionMsg && (
+        <div style={{ color: '#3fb950', fontSize: 13, marginBottom: 12 }}>{actionMsg}</div>
+      )}
       {/* Filters */}
       <div className="filter-pills">
         {statuses.map(f => (
@@ -267,7 +350,7 @@ export default function StudentsPage() {
                   <td style={{ fontFamily: 'var(--font-mono)', fontSize: 12 }}>{s.funded ? fmtKES(s.funded) : <span style={{ color: 'var(--text-faint)' }}>—</span>}</td>
                   <td><Badge variant={STATUS_VARIANT[s.status]}>{s.status}</Badge></td>
                   <td>
-                    <Button variant="ghost" size="sm" onClick={() => setPanel(s)}>View</Button>
+             <Button variant="ghost" size="sm" onClick={() => { setPanel(s); setEditing(false); setPanelError(''); setActionMsg(''); setStudentApps(null); }}>View</Button>
                   </td>
                 </tr>
               ))}
@@ -277,8 +360,8 @@ export default function StudentsPage() {
       </Section>
 
       {panel && (
-        <SlidePanel title={panel.name} onClose={() => setPanel(null)}>
-          <div style={{ marginBottom: 20 }}>
+      <SlidePanel title={panel.name} onClose={() => { setPanel(null); setEditing(false); setStudentApps(null); }}>
+<div style={{ marginBottom: 20 }}>
             <Avatar initials={panel.name.split(' ').map(n => n[0]).join('')} size="xl" />
             <div style={{ marginTop: 12 }}>
               <div style={{ fontSize: 18, fontWeight: 700 }}>{panel.name}</div>
@@ -293,11 +376,87 @@ export default function StudentsPage() {
           <DetailRow label="Phone"       value={panel.phone} />
           <DetailRow label="Funded"      value={panel.funded ? fmtKES(panel.funded) : '—'} mono />
           <DetailRow label="Enrolled"    value={fmtDate(panel.joined)} />
-          <div style={{ display: 'flex', gap: 8, marginTop: 20 }}>
-            <Button variant="primary"   size="sm">Edit Student</Button>
-            <Button variant="secondary" size="sm">View Applications</Button>
-            <Button variant="danger"    size="sm">Suspend</Button>
-          </div>
+                  {panelError && (
+            <div style={{ color: '#f85149', fontSize: 13, marginTop: 16 }}>{panelError}</div>
+          )}
+
+          {editing ? (
+            <div style={{ marginTop: 20, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {[
+                ['first_name', 'First name', 'text'],
+                ['last_name', 'Last name', 'text'],
+                ['phone', 'Phone', 'text'],
+                ['course', 'Program', 'text'],
+                ['year_of_study', 'Year of study', 'number'],
+                ['gpa', 'GPA', 'number'],
+              ].map(([key, label, type]) => (
+                <div key={key}>
+                  <label style={{ fontSize: 12, color: 'var(--text-muted)' }}>{label}</label>
+                  <input
+                    type={type}
+                    step={key === 'gpa' ? '0.01' : undefined}
+                    value={editForm[key] ?? ''}
+                    onChange={e => setEditForm(prev => ({ ...prev, [key]: e.target.value }))}
+                    style={{
+                      width: '100%', background: 'var(--bg)', border: '1px solid var(--border)',
+                      borderRadius: 6, padding: '7px 10px', color: 'var(--text)', fontSize: 13,
+                      marginTop: 4,
+                    }}
+                  />
+                </div>
+              ))}
+              <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+                <Button variant="primary" size="sm" onClick={saveEdit} disabled={busy}>
+                  {busy ? 'Saving...' : 'Save'}
+                </Button>
+                <Button variant="secondary" size="sm" onClick={() => setEditing(false)}>Cancel</Button>
+              </div>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', gap: 8, marginTop: 20 }}>
+              <Button variant="primary" size="sm" onClick={startEdit}>Edit Student</Button>
+              <Button variant="secondary" size="sm" onClick={viewApplications}>View Applications</Button>
+              {panel.status !== 'pending' && (
+                <Button variant="danger" size="sm" onClick={toggleSuspend} disabled={busy}>
+                  {panel.status === 'suspended' ? 'Reactivate' : 'Suspend'}
+                </Button>
+              )}
+            </div>
+          )}
+                  {studentApps && (
+            <div style={{ marginTop: 24 }}>
+              <div style={{
+                fontSize: 11, color: 'var(--text-muted)', fontWeight: 600,
+                textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 8,
+              }}>
+                Applications
+              </div>
+              {studentApps.loading && (
+                <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>Loading…</div>
+              )}
+              {!studentApps.loading && studentApps.list.length === 0 && (
+                <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>
+                  This student has not submitted any applications.
+                </div>
+              )}
+              {studentApps.list.map(a => (
+                <div key={a.id} style={{
+                  background: 'var(--surface-2)', border: '1px solid var(--border-subtle)',
+                  borderRadius: 8, padding: '10px 12px', marginBottom: 8,
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                    <span style={{ fontWeight: 500, fontSize: 13 }}>#{a.id} · {a.title}</span>
+                    <Badge variant={APP_VARIANT[a.status] || 'info'}>
+                      {String(a.status).replace(/_/g, ' ')}
+                    </Badge>
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+                    {fmtKES(Number(a.amount_requested || 0))} · {a.academic_year || '—'} · {fmtDate(a.submitted_at || a.created_at)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </SlidePanel>
       )}
 

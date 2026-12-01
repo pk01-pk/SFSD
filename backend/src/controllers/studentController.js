@@ -130,12 +130,26 @@ const updateMyProfile = async (req, res) => {
 const updateStudent = async (req, res) => {
   try {
     const { id } = req.params;
-    const { enrollment_status } = req.body;
+    const { enrollment_status, first_name, last_name, phone,
+            course, year_of_study, gpa } = req.body;
+
     const student = await get('SELECT id FROM students WHERE id = ?', [id]);
     if (!student) return error(res, 'Student not found.', 404);
-    if (enrollment_status) {
-      await run('UPDATE students SET enrollment_status = ? WHERE id = ?', [enrollment_status, id]);
-    }
+
+    await run(
+      `UPDATE students SET
+         enrollment_status = COALESCE(?, enrollment_status),
+         first_name    = COALESCE(?, first_name),
+         last_name     = COALESCE(?, last_name),
+         phone         = COALESCE(?, phone),
+         course        = COALESCE(?, course),
+         year_of_study = COALESCE(?, year_of_study),
+         gpa           = COALESCE(?, gpa)
+       WHERE id = ?`,
+      [enrollment_status ?? null, first_name ?? null, last_name ?? null,
+       phone ?? null, course ?? null, year_of_study ?? null, gpa ?? null, id]
+    );
+
     audit(req, 'ADMIN_UPDATE_STUDENT', 'students', id);
     const updated = await get('SELECT * FROM students WHERE id = ?', [id]);
     return success(res, { data: updated }, 'Student updated.');
