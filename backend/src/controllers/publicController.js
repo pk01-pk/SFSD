@@ -65,4 +65,27 @@ const sendContact = async (req, res) => {
   }
 };
 
-module.exports = { getPublicStats, sendContact };
+// Admin only: list stored contact messages (newest first)
+const getContactMessages = async (req, res) => {
+  try {
+    const messages = await all(
+      `SELECT id, name, email, message, created_at FROM contact_messages
+       ORDER BY created_at DESC LIMIT 100`
+    );
+    return success(res, { data: messages });
+  } catch (err) {
+    return error(res, err.message, 500);
+  }
+};
+
+// Admin only: remove a handled message
+const deleteContactMessage = async (req, res) => {
+  try {
+    await run('DELETE FROM contact_messages WHERE id = ?', [parseInt(req.params.id) || 0]);
+    return success(res, {}, 'Message deleted.');
+  } catch (err) {
+    return error(res, err.message, 500);
+  }
+};
+
+module.exports = { getPublicStats, sendContact, getContactMessages, deleteContactMessage };
