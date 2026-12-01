@@ -30,6 +30,7 @@ function normalizeStudent(s) {
     id: String(s.id ?? s.student_id ?? s.user_id ?? ''),
     name: fullName,
     first_name: first,
+    user_id: s.user_id,
     last_name: last,
     email: s.email || '',
     phone: s.phone || '',
@@ -188,6 +189,37 @@ export default function StudentsPage() {
       setPanelError(err.message);
     }
   }  
+    async function approveStudent() {
+    if (!window.confirm(`Approve ${panel.name}? They will be able to log in.`)) return;
+    setBusy(true);
+    setPanelError('');
+    try {
+      await api.put(`/admin/users/${panel.user_id}/toggle-active`);
+      await loadStudents();
+      setPanel(null);
+      setActionMsg(`${panel.name} has been approved and can now log in.`);
+    } catch (err) {
+      setPanelError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function rejectStudent() {
+    if (!window.confirm(`Reject and permanently delete ${panel.name}'s registration? This cannot be undone.`)) return;
+    setBusy(true);
+    setPanelError('');
+    try {
+      await api.delete(`/admin/users/${panel.user_id}/reject`);
+      await loadStudents();
+      setPanel(null);
+      setActionMsg(`${panel.name}'s registration has been rejected.`);
+    } catch (err) {
+      setPanelError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
   function startEdit() {
     setPanelError('');
     setEditForm({
@@ -413,8 +445,14 @@ export default function StudentsPage() {
               </div>
             </div>
           ) : (
-            <div style={{ display: 'flex', gap: 8, marginTop: 20 }}>
-              <Button variant="primary" size="sm" onClick={startEdit}>Edit Student</Button>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 20 }}>
+            {panel.status === 'pending' && (
+                <>
+                  <Button variant="primary" size="sm" onClick={approveStudent} disabled={busy}>Approve</Button>
+                  <Button variant="danger" size="sm" onClick={rejectStudent} disabled={busy}>Reject</Button>
+                </>
+              )}
+              <Button variant="secondary" size="sm" onClick={startEdit}>Edit Student</Button>
               <Button variant="secondary" size="sm" onClick={viewApplications}>View Applications</Button>
               {panel.status !== 'pending' && (
                 <Button variant="danger" size="sm" onClick={toggleSuspend} disabled={busy}>
