@@ -5,6 +5,7 @@ import { useApp } from '../../context/AppContext';
 import { fmtKES } from '../../utils/format';
 import { getFirstName } from '../../utils/getFirstName';
 import { api } from '../../services/api';
+import NotificationsPanel from '../../components/NotificationsPanel.jsx';
 
 const VARIANT = {
   pending: 'warning',
@@ -94,6 +95,8 @@ export default function StudentDashboard() {
           Apply for Funding <ArrowRight size={14} />
         </Button>
       </div>
+
+           <NotificationsPanel />
 
       <div className="grid-2 mb-6">
         <Section

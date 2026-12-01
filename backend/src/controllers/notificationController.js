@@ -4,8 +4,11 @@ const { success, error } = require('../utils/response');
 const getNotifications = async (req, res) => {
   try {
     const { page = 1, limit = 20, unread_only } = req.query;
-    const offset = (parseInt(page) - 1) * parseInt(limit);
+    const safeLimit  = Math.min(parseInt(limit) || 20, 100);
+    const safePage   = Math.max(parseInt(page) || 1, 1);
+    const safeOffset = (safePage - 1) * safeLimit;
     const params = [req.user.id];
+
     let where = 'WHERE user_id = ?';
     if (unread_only === 'true') { where += ' AND is_read = 0'; }
 
@@ -13,17 +16,17 @@ const getNotifications = async (req, res) => {
     const unreadCount = await get(
       'SELECT COUNT(*) AS count FROM notifications WHERE user_id = ? AND is_read = 0', [req.user.id]
     );
-    const notifications = await all(
-      `SELECT * FROM notifications ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
-      [...params, parseInt(limit), offset]
+      const notifications = await all(
+      `SELECT * FROM notifications ${where} ORDER BY created_at DESC LIMIT ${safeLimit} OFFSET ${safeOffset}`,
+      params
     );
 
     return res.json({
       success: true, message: 'Success',
       data: notifications, unread_count: unreadCount.count,
       pagination: {
-        total: countRow.total, page: parseInt(page),
-        limit: parseInt(limit), pages: Math.ceil(countRow.total / limit)
+      total: countRow.total, page: safePage,
+      limit: safeLimit, pages: Math.ceil(countRow.total / safeLimit)
       }
     });
   } catch (err) {

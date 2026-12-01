@@ -5,6 +5,7 @@ import { useApp } from '../../context/AppContext';
 import { fmtKES, fmtDate } from '../../utils/format';
 import { getFirstName } from '../../utils/getFirstName';
 import { api } from '../../services/api';
+import NotificationsPanel from '../../components/NotificationsPanel.jsx';
 
 const PAY_VARIANT = { completed: 'success', pending: 'warning', failed: 'danger', refunded: 'info' };
 
@@ -59,6 +60,8 @@ export default function DonorDashboard() {
         <StatCard label="Students Helped" value={show(String(students.length))} icon={<Users size={20} />} />
         <StatCard label="Active Pledges"  value={show(String(activePledges))}   icon={<TrendingUp size={20} />} />
       </div>
+
+           <NotificationsPanel />
 
       <div className="grid-2">
         <Section

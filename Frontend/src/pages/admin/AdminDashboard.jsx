@@ -4,6 +4,7 @@ import { StatCard, PageHeader, Section, Badge, Avatar } from '../../components/s
 import { fmtKES, fmtDate } from '../../utils/format';
 import { api } from '../../services/api';
 import { useApp } from '../../context/AppContext.jsx';
+import NotificationsPanel from '../../components/NotificationsPanel.jsx';
 
 const STATUS_V = { pending: 'warning', approved: 'success', review: 'info', rejected: 'danger' };
 
@@ -157,6 +158,7 @@ export default function AdminDashboard() {
         <StatCard label="Pending Applications" value={show(stats.pendingApps)} icon={<FileText size={20} />} />
         <StatCard label="Pending Accounts"     value={pendingLoading ? '…' : String(pendingUsers.length)} icon={<UserCheck size={20} />} />
       </div>
+      <NotificationsPanel />
 
       {/* Pending Accounts */}
       <Section title="Pending Accounts" subtitle={`${pendingUsers.length} awaiting approval`} className="mb-6">
