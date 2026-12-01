@@ -1,6 +1,7 @@
 const { run, get, all } = require('../config/database');
 const { success, error, paginate } = require('../utils/response');
 const { audit } = require('../utils/audit');
+const { getDonorBalance } = require('../utils/donorBalance');
 
 const getAllDonors = async (req, res) => {
   try {
@@ -52,7 +53,8 @@ const getMyProfile = async (req, res) => {
       `SELECT COUNT(*) AS total_payments, IFNULL(SUM(amount), 0) AS total_paid
        FROM donations WHERE donor_id = ? AND payment_status = 'completed'`, [donor.id]
     );
-    return success(res, { data: { ...donor, stats: { ...stats, ...payStats } } });
+    const balance = await getDonorBalance(donor.id);
+    return success(res, { data: { ...donor, stats: { ...stats, ...payStats }, balance } });
   } catch (err) {
     return error(res, err.message, 500);
   }

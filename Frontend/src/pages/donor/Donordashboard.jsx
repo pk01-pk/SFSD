@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Heart, Users, TrendingUp, ArrowRight } from 'lucide-react';
+import { Heart, Users, TrendingUp, ArrowRight, Wallet } from 'lucide-react';
 import { PageHeader, Section, StatCard, Badge, Avatar, Button } from '../../components/shared';
 import { useApp } from '../../context/AppContext';
 import { fmtKES, fmtDate } from '../../utils/format';
@@ -41,6 +41,8 @@ export default function DonorDashboard() {
 
   const totalGiven = Number(me?.total_donated || 0);
   const activePledges = Number(me?.stats?.active_sponsorships || 0);
+  const allocated = Number(me?.balance?.allocated || 0);
+  const available = Number(me?.balance?.available || 0);
   const show = (v) => (loading ? '…' : v);
 
   return (
@@ -59,6 +61,8 @@ export default function DonorDashboard() {
         <StatCard label="Total Donated"   value={show(fmtKES(totalGiven))}      icon={<Heart size={20} />} />
         <StatCard label="Students Helped" value={show(String(students.length))} icon={<Users size={20} />} />
         <StatCard label="Active Pledges"  value={show(String(activePledges))}   icon={<TrendingUp size={20} />} />
+        <StatCard label="Allocated to Students" value={show(fmtKES(allocated))} icon={<Users size={20} />} />
+        <StatCard label="Available Balance"     value={show(fmtKES(available))} icon={<Wallet size={20} />} />
       </div>
 
            <NotificationsPanel />

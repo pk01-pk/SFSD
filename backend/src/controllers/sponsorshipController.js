@@ -1,14 +1,15 @@
 const { run, get, all } = require('../config/database');
 const { success, error, paginate } = require('../utils/response');
 const { audit } = require('../utils/audit');
- 
+const { getDonorBalance } = require('../utils/donorBalance');
+
 const getSponsorships = async (req, res) => {
   try {
     const { page = 1, limit = 20, status, donor_id, student_id } = req.query;
     const offset = (parseInt(page) - 1) * parseInt(limit);
     const params = [];
     let where = 'WHERE 1=1';
- 
+
     if (req.user.role === 'student') {
       const student = await get('SELECT id FROM students WHERE user_id = ?', [req.user.id]);
       if (!student) return error(res, 'Student profile not found.', 404);
@@ -22,8 +23,8 @@ const getSponsorships = async (req, res) => {
       if (student_id) { where += ' AND sp.student_id = ?'; params.push(student_id); }
     }
     if (status) { where += ' AND sp.status = ?'; params.push(status); }
- 
-   const safeLimit  = parseInt(limit) || 20;
+
+    const safeLimit  = parseInt(limit) || 20;
     const safeOffset = parseInt(offset) || 0;
 
     const countRow = await get(`SELECT COUNT(*) AS total FROM sponsorships sp ${where}`, params);
@@ -39,7 +40,7 @@ const getSponsorships = async (req, res) => {
        ${where} ORDER BY sp.created_at DESC LIMIT ${safeLimit} OFFSET ${safeOffset}`,
       params
     );
- 
+
     if (req.user.role !== 'admin') {
       sponsorships.forEach(sp => { if (sp.donor_anonymous) sp.donor_name = 'Anonymous Donor'; });
     }
@@ -48,8 +49,8 @@ const getSponsorships = async (req, res) => {
     return error(res, err.message, 500);
   }
 };
- 
-// ── Suggested matches (Option B: simple unfunded-student <-> active-donor pairing) ──
+
+// ── Suggested matches: pair each unfunded student with a donor who has enough available funds ──
 const getSuggestedMatches = async (req, res) => {
   try {
     // Students with an approved application who don't already have an active sponsorship.
@@ -68,51 +69,66 @@ const getSuggestedMatches = async (req, res) => {
          )
        ORDER BY a.submitted_at ASC`
     );
- 
+
     const seenStudentIds = new Set();
     const students = rawRows.filter(row => {
       if (seenStudentIds.has(row.id)) return false;
       seenStudentIds.add(row.id);
       return true;
     });
- 
-    // Active donors (linked user account not deactivated)
-    const donors = await all(
+
+    // Active donors, each with the confirmed money they still have available
+    const donorRows = await all(
       `SELECT d.id, d.first_name, d.last_name, d.organization, d.is_anonymous
        FROM donors d
        JOIN users u ON d.user_id = u.id
-       WHERE u.is_active = 1
-       ORDER BY d.total_donated DESC`
+       WHERE u.is_active = 1`
     );
- 
-    if (donors.length === 0) {
-      return success(res, { data: [] }, 'No active donors available to match.');
+    const donors = [];
+    for (const d of donorRows) {
+      const bal = await getDonorBalance(d.id);
+      if (bal.available > 0) donors.push({ ...d, remaining: bal.available });
     }
- 
-    // Round-robin pairing -- no scoring, per Option B
-    const matches = students.map((s, i) => {
-      const donor = donors[i % donors.length];
-      return {
-        student_id:     s.id,
-        student_name:   `${s.first_name} ${s.last_name}`,
-        institution:    s.institution,
-        course:         s.course,
-        application_id: s.application_id,
-        amount:         s.amount_approved,
-        academic_year:  s.academic_year,
-        semester:       s.semester,
-        donor_id:       donor.id,
-        donor_name:     donor.is_anonymous ? 'Anonymous Donor' : `${donor.first_name} ${donor.last_name}`,
-        donor_org:      donor.organization,
-      };
-    });
- 
-    return success(res, { data: matches }, `${matches.length} suggested match(es) found.`);
+
+    if (donors.length === 0) {
+      return success(res, { data: [], unfunded: students.length },
+        'No donors have available confirmed funds.');
+    }
+
+    // Give each student a donor whose remaining balance covers the full amount
+    const matches = [];
+    let unfunded = 0;
+    for (const s of students) {
+      const need = Number(s.amount_approved);
+      const donor = donors
+        .filter(d => d.remaining >= need)
+        .sort((a, b) => b.remaining - a.remaining)[0];
+      if (!donor) { unfunded += 1; continue; }
+
+      matches.push({
+        student_id:      s.id,
+        student_name:    `${s.first_name} ${s.last_name}`,
+        institution:     s.institution,
+        course:          s.course,
+        application_id:  s.application_id,
+        amount:          s.amount_approved,
+        academic_year:   s.academic_year,
+        semester:        s.semester,
+        donor_id:        donor.id,
+        donor_name:      donor.is_anonymous ? 'Anonymous Donor' : `${donor.first_name} ${donor.last_name}`,
+        donor_org:       donor.organization,
+        donor_available: donor.remaining,
+      });
+      donor.remaining -= need;
+    }
+
+    return success(res, { data: matches, unfunded },
+      `${matches.length} suggested match(es) found.`);
   } catch (err) {
     return error(res, err.message, 500);
   }
 };
- 
+
 const getSponsorship = async (req, res) => {
   try {
     const { id } = req.params;
@@ -126,7 +142,7 @@ const getSponsorship = async (req, res) => {
        WHERE sp.id = ?`, [id]
     );
     if (!sp) return error(res, 'Sponsorship not found.', 404);
- 
+
     if (req.user.role === 'student') {
       const student = await get('SELECT id FROM students WHERE user_id = ?', [req.user.id]);
       if (!student || student.id !== sp.student_id) return error(res, 'Access denied.', 403);
@@ -139,17 +155,24 @@ const getSponsorship = async (req, res) => {
     return error(res, err.message, 500);
   }
 };
- 
+
 const createSponsorship = async (req, res) => {
   try {
     const { donor_id, student_id, application_id, amount, fee_category_id,
             academic_year, semester, start_date, end_date, is_recurring, notes } = req.body;
- 
+
     const donor   = await get('SELECT id FROM donors WHERE id = ?',   [donor_id]);
     if (!donor)   return error(res, 'Donor not found.', 404);
     const student = await get('SELECT id FROM students WHERE id = ?', [student_id]);
     if (!student) return error(res, 'Student not found.', 404);
- 
+
+    // A donor cannot be matched for more than their available confirmed balance
+    const bal = await getDonorBalance(donor_id);
+    if (Number(amount) > bal.available) {
+      return error(res,
+        `This donor only has KES ${bal.available} available. Confirm more donations first.`, 400);
+    }
+
     const result = await run(
       `INSERT INTO sponsorships
          (donor_id, student_id, application_id, amount, fee_category_id,
@@ -159,7 +182,7 @@ const createSponsorship = async (req, res) => {
        academic_year, semester || null, start_date || null, end_date || null,
        is_recurring ? 1 : 0, notes || null, req.user.id]
     );
- 
+
     if (application_id) {
       await run(
         `UPDATE applications SET status = 'approved', amount_approved = ?,
@@ -167,21 +190,21 @@ const createSponsorship = async (req, res) => {
         [amount, req.user.id, application_id]
       );
     }
- 
+
     const sUser = await get('SELECT user_id FROM students WHERE id = ?', [student_id]);
     await run(
       `INSERT INTO notifications (user_id, title, message, type) VALUES (?, ?, ?, 'success')`,
       [sUser.user_id, 'Sponsorship Matched!',
        `You have been matched with a sponsorship of KES ${amount} for ${academic_year}.`]
     );
- 
+
     const dUser = await get('SELECT user_id FROM donors WHERE id = ?', [donor_id]);
     await run(
       `INSERT INTO notifications (user_id, title, message, type) VALUES (?, ?, ?, 'success')`,
       [dUser.user_id, 'Sponsorship Created',
        `Your sponsorship of KES ${amount} has been set up for a student.`]
     );
- 
+
     audit(req, 'CREATE_SPONSORSHIP', 'sponsorships', result.insertId);
     const newSp = await get('SELECT * FROM sponsorships WHERE id = ?', [result.insertId]);
     return success(res, { data: newSp }, 'Sponsorship created successfully.', 201);
@@ -189,14 +212,14 @@ const createSponsorship = async (req, res) => {
     return error(res, err.message, 500);
   }
 };
- 
+
 const updateSponsorship = async (req, res) => {
   try {
     const { id } = req.params;
     const { status, amount, notes, end_date } = req.body;
     const sp = await get('SELECT id FROM sponsorships WHERE id = ?', [id]);
     if (!sp) return error(res, 'Sponsorship not found.', 404);
- 
+
     await run(
       `UPDATE sponsorships SET
          status = COALESCE(?, status), amount = COALESCE(?, amount),
@@ -211,7 +234,7 @@ const updateSponsorship = async (req, res) => {
     return error(res, err.message, 500);
   }
 };
- 
+
 module.exports = {
   getSponsorships, getSponsorship, createSponsorship, updateSponsorship, getSuggestedMatches,
 };

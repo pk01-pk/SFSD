@@ -9,6 +9,7 @@ export default function MatchingPage() {
   const [loading,        setLoading]        = useState(true);
   const [errorMsg,       setErrorMsg]       = useState('');
   const [processingKey,  setProcessingKey]  = useState(null);
+  const [unfunded,       setUnfunded]       = useState(0);
 
   useEffect(() => {
     loadMatches();
@@ -20,6 +21,7 @@ export default function MatchingPage() {
     try {
       const res = await api.get('/sponsorships/suggested-matches');
       setMatches(res.data || []);
+      setUnfunded(Number(res.unfunded || 0));
     } catch (err) {
       setErrorMsg(err.message);
     } finally {
@@ -70,6 +72,12 @@ export default function MatchingPage() {
       {errorMsg && (
         <div style={{ color: '#f85149', fontSize: 13, marginBottom: 12 }}>{errorMsg}</div>
       )}
+            {!loading && unfunded > 0 && (
+        <div style={{ color: 'var(--text-muted)', fontSize: 13, marginBottom: 12 }}>
+          {unfunded} approved application{unfunded === 1 ? '' : 's'} cannot be matched yet because no
+          donor has enough available confirmed funds.
+        </div>
+      )}
 
       <Section
         title="Suggested Matches"
@@ -107,6 +115,7 @@ export default function MatchingPage() {
                       <span>Approved <strong style={{ color: 'var(--text)' }}>{fmtKES(m.amount)}</strong></span>
                       <span>Academic Year <strong style={{ color: 'var(--text)' }}>{m.academic_year}</strong></span>
                       <span>Suggested donor <strong style={{ color: 'var(--accent)' }}>{m.donor_name}</strong></span>
+                      <span>Donor available <strong style={{ color: 'var(--text)' }}>{fmtKES(m.donor_available)}</strong></span>
                       {m.donor_org && <span style={{ color: '#8b949e' }}>{m.donor_org}</span>}
                     </div>
                   </div>
