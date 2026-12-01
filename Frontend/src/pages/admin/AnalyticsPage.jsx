@@ -53,6 +53,12 @@ function countBy(items, fn) {
   return Object.entries(map).map(([name, value]) => ({ name, value }));
 }
 
+function typeLabel(t) {
+  if (!t) return 'Individual';
+  const s = String(t).replace(/_/g, ' ');
+  if (s.toLowerCase() === 'ngo') return 'NGO';
+  return s.replace(/\b\w/g, c => c.toUpperCase());
+}
 function NoData({ text }) {
   return (
     <div style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)', fontSize: 13 }}>{text}</div>
@@ -100,7 +106,7 @@ export default function AnalyticsPage() {
   );
 
   const byDonorType = useMemo(
-    () => countBy(donors, d => d.organization_type || 'Not set'),
+    () => countBy(donors, d => typeLabel(d.organization_type)),
     [donors]
   );
 

@@ -30,6 +30,7 @@ export default function RegisterPage({ onBack, onDone }) {
   const [email,       setEmail]       = useState('');
   const [password,    setPassword]    = useState('');
   const [institution, setInstitution] = useState('');
+  const [donorType,   setDonorType]   = useState('individual');
   const [error,       setError]       = useState('');
   const [loading,     setLoading]     = useState(false);
   const [successMsg,  setSuccessMsg]  = useState('');
@@ -48,6 +49,7 @@ export default function RegisterPage({ onBack, onDone }) {
         first_name: firstName,
         last_name:  lastName,
         institution: selected === 'student' ? institution : undefined,
+        organization_type: selected === 'donor' ? donorType : undefined,
       });
       setSuccessMsg(message || 'Registration successful. Your account is pending admin approval.');
     } catch (err) {
@@ -335,6 +337,26 @@ export default function RegisterPage({ onBack, onDone }) {
               </div>
             )}
 
+            {selected === 'donor' && (
+              <div style={{ marginBottom: 16 }}>
+                <label style={{ display: 'block', fontSize: 12.5, fontWeight: 500, color: '#8b949e', marginBottom: 7 }}>
+                  Donor type
+                </label>
+                <select
+                  value={donorType}
+                  onChange={e => setDonorType(e.target.value)}
+                  style={{
+                    width: '100%', background: '#0d1117', border: '1px solid #30363d',
+                    borderRadius: 8, padding: '10px 14px', color: '#e6edf3',
+                    fontSize: 13.5, fontFamily: 'inherit', outline: 'none', boxSizing: 'border-box',
+                  }}
+                >
+                  <option value="individual">Individual</option>
+                  <option value="corporate">Corporate</option>
+                  <option value="ngo">NGO</option>
+                </select>
+              </div>
+            )}
             {error && (
               <div style={{
                 marginBottom: 16, padding: '10px 14px',

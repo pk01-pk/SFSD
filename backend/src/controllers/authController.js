@@ -13,7 +13,7 @@ const generateToken = (user) =>
 
 const register = async (req, res) => {
   try {
-    const { email, password, role, first_name, last_name, institution } = req.body;
+    const { email, password, role, first_name, last_name, institution, organization_type } = req.body;
 
     const existing = await get('SELECT id FROM users WHERE email = ?', [email.toLowerCase()]);
     if (existing) return error(res, 'Email already registered.', 409);
@@ -35,10 +35,13 @@ const register = async (req, res) => {
         [userId, studentNumber, first_name, last_name, institution || 'Not specified']
       );
     } else if (role === 'donor') {
+          const allowedTypes = ['individual', 'corporate', 'ngo'];
+      const donorType = allowedTypes.includes(organization_type) ? organization_type : 'individual';
       await run(
-        'INSERT INTO donors (user_id, first_name, last_name) VALUES (?, ?, ?)',
-        [userId, first_name, last_name]
+        'INSERT INTO donors (user_id, first_name, last_name, organization_type) VALUES (?, ?, ?, ?)',
+        [userId, first_name, last_name, donorType]
       );
+
     }
 
     const admins = await all('SELECT id FROM users WHERE role = ?', ['admin']);
